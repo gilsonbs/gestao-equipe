@@ -1115,11 +1115,12 @@ const anoAtual = now.getFullYear();
 <style>
   /* ---------- Barra superior ---------- */
   .top-bar {
-    background: var(--slate-900);
+    background: linear-gradient(135deg, var(--slate-900) 0%, #1e1b4b 100%);
     color: #fff;
     position: sticky;
     top: 0;
     z-index: 100;
+    border-bottom: 1px solid rgba(99, 102, 241, .3);
   }
   .top-bar-inner {
     max-width: 1180px;
@@ -1132,23 +1133,24 @@ const anoAtual = now.getFullYear();
   }
   .brand { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
   .brand-icon {
-    font-size: 1.15rem;
-    width: 2.25rem; height: 2.25rem;
+    font-size: 1.25rem;
+    width: 2.5rem; height: 2.5rem;
     display: grid; place-items: center;
-    background: var(--accent);
+    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
     border-radius: var(--radius-sm);
     flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(99, 102, 241, .5), 0 1px 3px rgba(0,0,0,.2);
   }
   .brand-text { min-width: 0; }
   .brand-title {
-    font-weight: 650;
-    font-size: .95rem;
-    letter-spacing: -.01em;
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: -.015em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .brand-sub { font-size: .75rem; opacity: .55; }
+  .brand-sub { font-size: .75rem; opacity: .6; }
 
   .admin-link {
     background: rgba(255,255,255,.1);
@@ -1199,7 +1201,18 @@ const anoAtual = now.getFullYear();
   .dashboard { max-width: 1180px; margin: 0 auto; padding: var(--sp-5) var(--sp-4); }
   .section { margin-bottom: var(--sp-5); }
 
-  .filter-tipo.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .filter-tipo.active {
+    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+    color: #fff;
+    border-color: var(--accent);
+    box-shadow: 0 1px 4px rgba(79,70,229,.3);
+  }
+
+  /* Cores de acento por stat card */
+  #stat-vendas-loja { --stat-accent: var(--accent); }
+  #stat-total-metas { --stat-accent: var(--success); }
+  #stat-media-metas { --stat-accent: var(--info); }
+  #stat-folgas      { --stat-accent: var(--warning); }
 
   /* ---------- Filtros de produtos ---------- */
   .prod-filtros { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
