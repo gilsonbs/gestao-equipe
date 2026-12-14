@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
-<AdminLayout title="Top Produtos" active="produtos">
+<AdminLayout title="Top Produtos" active="produtos" papel="gestor">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem">
     <div style="display:flex;gap:.5rem;flex-wrap:wrap">
       <input class="form-control" id="busca" placeholder="🔍 Buscar por nome ou substância..." style="width:280px" />
@@ -19,13 +19,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       <button class="btn btn-ghost btn-sm" id="btn-close-import">✕ Fechar</button>
     </div>
     <div class="card-body">
-      <p style="font-size:.875rem;color:#64748b;margin-bottom:1rem">
-        O arquivo CSV deve ter as colunas: <strong>nome, substancia, categoria</strong> (obrigatório: nome).
-        Colunas opcionais: <strong>laboratorio, preco_venda, preco_custo, codigo_produto, quantidade, mes, ano</strong>
+      <p style="font-size:.875rem;color:var(--text-muted);margin-bottom:1rem">
+        O arquivo CSV deve ter cabeçalho; a única coluna obrigatória é <strong>nome</strong>.
+        Opcionais: <strong>substancia, categoria, laboratorio, preco_venda, preco_custo, codigo_produto, quantidade, mes, ano</strong>.
+        Funciona com o CSV do Excel em português (separado por <code>;</code> e com vírgula nos centavos).
       </p>
       <div class="form-group">
-        <label class="form-label">Arquivo CSV</label>
-        <input class="form-control" type="file" id="csv-file" accept=".csv" />
+        <label class="form-label" for="csv-file">Arquivo CSV</label>
+        <input class="form-control" type="file" id="csv-file" accept=".csv,text/csv,.txt" />
       </div>
       <div id="csv-preview" style="display:none;margin-top:1rem">
         <div style="font-size:.875rem;font-weight:600;margin-bottom:.5rem" id="csv-count"></div>
@@ -73,37 +74,37 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-title">Novo Produto</span>
-        <button class="modal-close" id="modal-close">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" id="modal-close">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="prod-id" />
         <div class="form-group">
-          <label class="form-label">Nome do Produto *</label>
+          <label class="form-label" for="nome">Nome do Produto *</label>
           <input class="form-control" id="nome" required placeholder="Ex: Dipirona 500mg" />
         </div>
         <div class="form-group">
-          <label class="form-label">Substância Ativa</label>
+          <label class="form-label" for="substancia">Substância Ativa</label>
           <input class="form-control" id="substancia" placeholder="Ex: Dipirona Monoidratada" />
         </div>
         <div class="form-group">
-          <label class="form-label">Categoria</label>
+          <label class="form-label" for="categoria">Categoria</label>
           <input class="form-control" id="categoria" placeholder="Ex: Analgésico, Antibiótico..." />
         </div>
         <div class="form-group">
-          <label class="form-label">Laboratório</label>
+          <label class="form-label" for="laboratorio">Laboratório</label>
           <input class="form-control" id="laboratorio" placeholder="Ex: EMS, Prati-Donaduzzi..." />
         </div>
         <div class="form-group">
-          <label class="form-label">Preço de Venda (R$)</label>
+          <label class="form-label" for="preco_venda">Preço de Venda (R$)</label>
           <input class="form-control" type="number" id="preco_venda" min="0" step="0.01" placeholder="0,00" />
         </div>
         <div class="form-group">
-          <label class="form-label">Quantidade Vendida</label>
+          <label class="form-label" for="quantidade">Quantidade Vendida</label>
           <input class="form-control" type="number" id="quantidade" min="0" placeholder="0" />
         </div>
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label">Mês</label>
+            <label class="form-label" for="mes">Mês</label>
             <select class="form-control" id="mes">
               <option value="">Todos</option>
               <option value="1">Janeiro</option><option value="2">Fevereiro</option>
@@ -115,8 +116,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Ano</label>
-            <input class="form-control" type="number" id="ano" placeholder={String(new Date().getFullYear())} />
+            <label class="form-label" for="ano">Ano</label>
+            <input class="form-control" type="number" id="ano" placeholder="Ano" />
           </div>
         </div>
         <div id="form-error" class="alert alert-danger" style="display:none"></div>
@@ -130,19 +131,30 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </AdminLayout>
 
 <script>
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase } from '../../lib/supabase';
+  import { lerProdutosCsv, type ProdutoCsv } from '../../lib/csv';
+  import { brl, MESES, numero } from '../../lib/format';
+  import { mesAnoAtual } from '../../lib/dates';
+
+  (document.getElementById('ano') as HTMLInputElement).placeholder = String(mesAnoAtual().ano);
 
   let editingId: string | null = null;
   let allData: any[] = [];
-  let csvData: any[] = [];
-
-  const MESES = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  let csvData: ProdutoCsv[] = [];
 
   async function load() {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('produtos_top')
       .select('*')
       .order('quantidade', { ascending: false, nullsFirst: false });
+    if (error) {
+      document.getElementById('tbody')!.innerHTML =
+        `<tr><td colspan="8"><div class="alert alert-danger" role="alert">Erro ao carregar: ${escapeHtml(textoErro(error))}</div></td></tr>`;
+      return;
+    }
     allData = data ?? [];
     render(allData);
   }
@@ -156,15 +168,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     tbody.innerHTML = data.map((p, i) => `
       <tr>
         <td data-label="Posição"><strong>#${i + 1}</strong></td>
-        <td data-label="Nome">${p.nome}</td>
-        <td data-label="Substância">${p.substancia ?? '—'}</td>
-        <td data-label="Laboratório">${p.laboratorio ?? '—'}</td>
-        <td data-label="Preço">${p.preco_venda != null ? `R$ ${Number(p.preco_venda).toLocaleString('pt-BR',{minimumFractionDigits:2})}` : '—'}</td>
-        <td data-label="Quantidade">${p.quantidade ?? '—'}</td>
-        <td data-label="Período">${p.mes ? `${MESES[p.mes]}/${p.ano}` : '—'}</td>
+        <td data-label="Nome">${escapeHtml(p.nome)}</td>
+        <td data-label="Substância">${p.substancia ? escapeHtml(p.substancia) : '—'}</td>
+        <td data-label="Laboratório">${p.laboratorio ? escapeHtml(p.laboratorio) : '—'}</td>
+        <td data-label="Preço">${p.preco_venda != null ? brl(p.preco_venda) : '—'}</td>
+        <td data-label="Quantidade">${p.quantidade != null ? numero(p.quantidade) : '—'}</td>
+        <td data-label="Período">${p.mes ? `${MESES[p.mes]}/${p.ano ?? ''}` : '—'}</td>
         <td data-label="Ações" class="cell-actions">
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEdit('${p.id}')" aria-label="Editar">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon" onclick="deleteProd('${p.id}')" aria-label="Excluir">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-acao="openEdit" data-id="${escapeHtml(p.id)}" aria-label="Editar">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteProd" data-id="${escapeHtml(p.id)}" aria-label="Excluir">🗑️</button>
         </td>
       </tr>
     `).join('');
@@ -201,7 +213,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   document.getElementById('modal-close')?.addEventListener('click', closeModal);
   document.getElementById('btn-cancel')?.addEventListener('click', closeModal);
 
-  (window as any).openEdit = async (id: string) => {
+  const openEdit = async (id: string) => {
     const { data } = await supabase.from('produtos_top').select('*').eq('id', id).single();
     if (!data) return;
     editingId = id;
@@ -217,10 +229,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     openModal();
   };
 
-  (window as any).deleteProd = async (id: string) => {
+  const deleteProd = async (id: string) => {
     if (!confirm('Excluir este produto?')) return;
     const { error } = await supabase.from('produtos_top').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir o produto: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir o produto: ' + textoErro(error), 'erro'); return; }
     load();
   };
 
@@ -277,61 +289,29 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     reader.readAsText(file, 'UTF-8');
   });
 
+  /** Lê o CSV (separador e decimais do Excel brasileiro) e mostra a prévia. */
   function parseCsv(text: string) {
-    const lines = text.trim().split('\n').map(l => l.trim()).filter(Boolean);
-    if (lines.length < 2) {
-      showImportError('Arquivo vazio ou sem dados.');
+    const { produtos, erros } = lerProdutosCsv(text);
+    if (produtos.length === 0) {
+      showImportError(erros[0] ?? 'Nenhum produto com nome encontrado no arquivo.');
       return;
     }
-    const headers = lines[0].split(/[,;]/).map(h => h.trim().toLowerCase().replace(/"/g,''));
-    const required = ['nome'];
-    const missing = required.filter(r => !headers.includes(r));
-    if (missing.length > 0) {
-      showImportError(`Colunas obrigatórias não encontradas: ${missing.join(', ')}`);
-      return;
-    }
-
-    csvData = lines.slice(1).map(line => {
-      // Split respeitando campos com vírgula dentro de aspas
-      const cols: string[] = [];
-      let cur = '', inQ = false;
-      for (const ch of line) {
-        if (ch === '"') { inQ = !inQ; }
-        else if ((ch === ',' || ch === ';') && !inQ) { cols.push(cur.trim()); cur = ''; }
-        else { cur += ch; }
-      }
-      cols.push(cur.trim());
-
-      const row: any = {};
-      headers.forEach((h, i) => { row[h] = (cols[i] ?? '').replace(/^"|"$/g, '').trim(); });
-      return {
-        nome:           row.nome || '',
-        substancia:     row.substancia || null,
-        categoria:      row.categoria || null,
-        laboratorio:    row.laboratorio || null,
-        preco_venda:    row.preco_venda ? parseFloat(row.preco_venda) : null,
-        preco_custo:    row.preco_custo ? parseFloat(row.preco_custo) : null,
-        codigo_produto: row.codigo_produto ? parseInt(row.codigo_produto) : null,
-        quantidade:     row.quantidade ? parseInt(row.quantidade) : null,
-        mes:            row.mes ? parseInt(row.mes) : null,
-        ano:            row.ano ? parseInt(row.ano) : null,
-      };
-    }).filter(r => r.nome);
+    csvData = produtos;
 
     const tbody = document.getElementById('csv-tbody')!;
-    const MESES_ARR = ['','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
     tbody.innerHTML = csvData.map(r => `
       <tr>
-        <td>${r.nome}</td>
-        <td>${r.substancia ?? '—'}</td>
-        <td>${r.laboratorio ?? '—'}</td>
-        <td>${r.preco_venda != null ? `R$ ${Number(r.preco_venda).toLocaleString('pt-BR',{minimumFractionDigits:2})}` : '—'}</td>
+        <td>${escapeHtml(r.nome)}</td>
+        <td>${r.substancia ? escapeHtml(r.substancia) : '—'}</td>
+        <td>${r.laboratorio ? escapeHtml(r.laboratorio) : '—'}</td>
+        <td>${r.preco_venda != null ? brl(r.preco_venda) : '—'}</td>
         <td>${r.quantidade ?? '—'}</td>
-        <td>${r.mes ? `${MESES_ARR[r.mes]}/${r.ano}` : '—'}</td>
+        <td>${r.mes ? `${MESES[r.mes].slice(0, 3)}/${r.ano ?? ''}` : '—'}</td>
       </tr>
     `).join('');
 
-    document.getElementById('csv-count')!.textContent = `${csvData.length} produto(s) encontrado(s)`;
+    const avisoLinhas = erros.length ? ` · ${erros.length} linha(s) ignorada(s): ${erros.slice(0, 3).join(' ')}` : '';
+    document.getElementById('csv-count')!.textContent = `${csvData.length} produto(s) encontrado(s)${avisoLinhas}`;
     document.getElementById('csv-preview')!.style.display = 'block';
     document.getElementById('import-error')!.style.display = 'none';
     (document.getElementById('btn-do-import') as HTMLButtonElement).disabled = csvData.length === 0;
@@ -367,5 +347,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   });
 
   load();
+
+  registrarAcoes({
+    deleteProd: el => deleteProd(el.dataset.id!),
+    openEdit: el => openEdit(el.dataset.id!),
+  });
 </script>
 

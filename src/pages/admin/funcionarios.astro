@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
-<AdminLayout title="Colaboradores & Funções" active="funcionarios">
+<AdminLayout title="Colaboradores & Funções" active="funcionarios" papel="gestor">
   <div class="func-toolbar">
     <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center">
       <input class="form-control" id="busca-func" placeholder="🔍 Buscar por nome ou cargo..." style="width:16rem;min-height:2.4rem;font-size:.875rem" />
@@ -45,25 +45,25 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal" style="max-width:36rem">
       <div class="modal-header">
         <span class="modal-title" id="modal-title">Novo Colaborador</span>
-        <button class="modal-close" id="modal-close">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" id="modal-close">✕</button>
       </div>
       <div class="modal-body">
         <form id="form" onsubmit="return false;">
           <input type="hidden" id="func-id" />
           <div class="grid-2">
             <div class="form-group">
-              <label class="form-label">Nome Completo *</label>
+              <label class="form-label" for="nome">Nome Completo *</label>
               <input class="form-control" id="nome" required placeholder="Nome completo" />
             </div>
             <div class="form-group">
-              <label class="form-label">Contato (WhatsApp / E-mail)</label>
+              <label class="form-label" for="contato">Contato (WhatsApp / E-mail)</label>
               <input class="form-control" id="contato" placeholder="(11) 99999-9999 ou email" />
             </div>
           </div>
 
           <div class="grid-2">
             <div class="form-group">
-              <label class="form-label">Cargo / Função *</label>
+              <label class="form-label" for="cargo">Cargo / Função *</label>
               <input class="form-control" id="cargo" list="cargos-sugeridos" placeholder="Ex: Farmacêutico, Balcão, Caixa..." />
               <datalist id="cargos-sugeridos">
                 <option value="Farmacêutico"></option>
@@ -75,22 +75,22 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
               </datalist>
             </div>
             <div class="form-group">
-              <label class="form-label">Data de Nascimento</label>
+              <label class="form-label" for="data_nascimento">Data de Nascimento</label>
               <input class="form-control" type="date" id="data_nascimento" />
             </div>
           </div>
 
           <div class="grid-3">
             <div class="form-group">
-              <label class="form-label">Carga Semanal (h)</label>
+              <label class="form-label" for="carga_horaria_semanal">Carga Semanal (h)</label>
               <input class="form-control" type="number" id="carga_horaria_semanal" value="44" min="10" max="60" />
             </div>
             <div class="form-group">
-              <label class="form-label">Limite Diário (h)</label>
+              <label class="form-label" for="limite_diario">Limite Diário (h)</label>
               <input class="form-control" type="number" id="limite_diario" value="8" min="4" max="12" />
             </div>
             <div class="form-group">
-              <label class="form-label">Status</label>
+              <label class="form-label" for="ativo">Status</label>
               <select class="form-control" id="ativo">
                 <option value="true">Ativo</option>
                 <option value="false">Inativo</option>
@@ -113,7 +113,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           </div>
 
           <div class="form-group" style="margin-bottom:0">
-            <label class="form-label">Observações de Restrição / Escala</label>
+            <label class="form-label" for="observacoes_restricao">Observações de Restrição / Escala</label>
             <input class="form-control" id="observacoes_restricao" placeholder="Ex: Estuda à noite às terças e quintas; folga fixa domingo sim/não..." />
           </div>
 
@@ -128,7 +128,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   </div>
 </AdminLayout>
 
-<style>
+<style is:global>
   .func-toolbar {
     display: flex;
     justify-content: space-between;
@@ -166,16 +166,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </style>
 
 <script>
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase, type Funcionario } from '../../lib/supabase';
   import { DIAS_SEMANA_CURTO } from '../../lib/shifthub';
 
   let allFuncs: Funcionario[] = [];
   let editingId: string | null = null;
 
-  function escapeHtml(s: string) {
-    return String(s ?? '').replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-  }
 
   async function load() {
     const { data, error } = await supabase.from('funcionarios').select('*').order('nome');
@@ -232,8 +231,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           <td data-label="Aniversário">${f.data_nascimento ? formatDate(f.data_nascimento) : '—'}</td>
           <td data-label="Status"><span class="badge ${f.ativo ? 'badge-success' : 'badge-neutral'}">${f.ativo ? 'Ativo' : 'Inativo'}</span></td>
           <td data-label="Ações" class="cell-actions">
-            <button class="btn btn-ghost btn-sm" onclick="openEdit('${f.id}')">✏️ Editar</button>
-            <button class="btn btn-danger btn-sm btn-icon" onclick="deleteFunc('${f.id}')" aria-label="Excluir">🗑️</button>
+            <button class="btn btn-ghost btn-sm" data-acao="openEdit" data-id="${escapeHtml(f.id)}">✏️ Editar</button>
+            <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteFunc" data-id="${escapeHtml(f.id)}" aria-label="Excluir">🗑️</button>
           </td>
         </tr>
       `;
@@ -267,7 +266,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   document.getElementById('busca-func')?.addEventListener('input', renderTable);
   document.getElementById('filtro-cargo')?.addEventListener('change', renderTable);
 
-  (window as any).openEdit = async (id: string) => {
+  const openEdit = async (id: string) => {
     const { data } = await supabase.from('funcionarios').select('*').eq('id', id).single();
     if (!data) return;
     editingId = id;
@@ -288,10 +287,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     openModal();
   };
 
-  (window as any).deleteFunc = async (id: string) => {
+  const deleteFunc = async (id: string) => {
     if (!confirm('Excluir este colaborador? Escalas, metas, vendas e folgas vinculadas também serão removidas.')) return;
     const { error } = await supabase.from('funcionarios').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir o colaborador: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir o colaborador: ' + textoErro(error), 'erro'); return; }
     load();
   };
 
@@ -335,7 +334,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         : await supabase.from('funcionarios').insert(payloadBasic);
       error = retry.error;
       if (!error) {
-        alert('Colaborador salvo! Nota: Para salvar carga horária e restrições de turno, execute migrations/011-shifthub-turnos.sql no SQL Editor do Supabase.');
+        toast('Colaborador salvo, mas carga horária e restrições exigem a migration 011 no banco.', 'info', 8000);
       }
     }
 
@@ -349,4 +348,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   });
 
   load();
+
+  registrarAcoes({
+    deleteFunc: el => deleteFunc(el.dataset.id!),
+    openEdit: el => openEdit(el.dataset.id!),
+  });
 </script>

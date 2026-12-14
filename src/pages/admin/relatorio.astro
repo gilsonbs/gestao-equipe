@@ -7,8 +7,12 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   <div class="card rel-card">
     <div class="card-body" style="padding:var(--sp-3) var(--sp-4);display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap">
       <span class="rel-filter-label">Período</span>
-      <div id="ano-tabs" style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
-        <button class="btn btn-ghost btn-sm ano-tab active" data-ano="">Todos</button>
+      <div id="ano-tabs" style="display:flex;gap:var(--sp-2);flex-wrap:wrap" role="group" aria-label="Filtrar por ano">
+        <button type="button" class="btn btn-ghost btn-sm ano-tab active" aria-pressed="true" data-ano="">Todos</button>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:var(--sp-2);flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-csv-loja" title="Baixar planilha (abre no Excel)"><span aria-hidden="true">⬇️</span> CSV da loja</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-csv-func" title="Baixar planilha (abre no Excel)"><span aria-hidden="true">⬇️</span> CSV por funcionário</button>
       </div>
     </div>
   </div>
@@ -92,6 +96,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 <script>
   import { supabase } from '../../lib/supabase';
+  import { escapeHtml } from '../../lib/format';
+  import { baixarArquivo, gerarCsv } from '../../lib/csv';
+  import { textoErro, toast } from '../../lib/ui';
 
   const MESES_SHORT = ['','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
@@ -100,6 +107,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
   let allLoja: LojaMes[] = [];
   let allFuncVendas: FuncVenda[] = [];
+  let rawFuncVendas: FuncVenda[] = [];
   let filtroAno = 0;
 
   async function loadAll() {
@@ -108,23 +116,36 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       supabase.from('vendas_funcionario').select('mes, ano, valor, funcionarios(nome)').gte('ano', 2025).order('ano').order('mes'),
     ]);
 
+    if (lojaRes.error || funcRes.error) {
+      toast('Erro ao carregar o relatório: ' + textoErro(lojaRes.error ?? funcRes.error), 'erro', 8000);
+    }
+
     allLoja = (lojaRes.data ?? []) as LojaMes[];
-    allFuncVendas = (funcRes.data ?? []) as unknown as FuncVenda[];
+    rawFuncVendas = (funcRes.data ?? []) as unknown as FuncVenda[];
+    // Os nomes vão para HTML e SVG em vários lugares: escapa uma vez, aqui.
+    // A cópia crua fica para o CSV, que não é HTML.
+    allFuncVendas = rawFuncVendas.map(f => ({
+      ...f,
+      funcionarios: f.funcionarios ? { nome: escapeHtml(f.funcionarios.nome) } : null,
+    }));
 
     // Popula tabs de ano dinamicamente com os anos que têm dados
     const anos = [...new Set(allLoja.map(r => r.ano))].sort();
     const tabs = document.getElementById('ano-tabs')!;
     anos.forEach(a => {
       const btn = document.createElement('button');
+      btn.type = 'button';
       btn.className = 'btn btn-ghost btn-sm ano-tab';
       btn.dataset.ano = String(a);
       btn.textContent = String(a);
       tabs.appendChild(btn);
     });
     tabs.querySelectorAll('.ano-tab').forEach(btn => {
+      btn.setAttribute('aria-pressed', btn.classList.contains('active') ? 'true' : 'false');
       btn.addEventListener('click', () => {
-        tabs.querySelectorAll('.ano-tab').forEach(b => b.classList.remove('active'));
+        tabs.querySelectorAll('.ano-tab').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-pressed', 'false'); });
         btn.classList.add('active');
+        btn.setAttribute('aria-pressed', 'true');
         filtroAno = parseInt((btn as HTMLElement).dataset.ano ?? '0') || 0;
         render();
       });
@@ -554,9 +575,36 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   }
 
   loadAll();
+
+  // ===== EXPORTAR CSV (abre direto no Excel) =====
+  const sufixoAno = () => (filtroAno ? `-${filtroAno}` : '');
+  const doAno = <T extends { ano: number }>(l: T[]) => (filtroAno ? l.filter(r => r.ano === filtroAno) : l);
+
+  document.getElementById('btn-csv-loja')?.addEventListener('click', () => {
+    const linhas = doAno(allLoja);
+    if (!linhas.length) { toast('Nada para exportar no período.', 'info'); return; }
+    baixarArquivo(`vendas-loja${sufixoAno()}.csv`, gerarCsv(linhas, [
+      { titulo: 'Ano', valor: r => r.ano },
+      { titulo: 'Mês', valor: r => r.mes },
+      { titulo: 'Meta (R$)', valor: r => Number(r.valor_meta) },
+      { titulo: 'Realizado (R$)', valor: r => Number(r.valor_realizado) },
+      { titulo: 'Atingimento (%)', valor: r => r.percentual },
+    ]));
+  });
+
+  document.getElementById('btn-csv-func')?.addEventListener('click', () => {
+    const linhas = doAno(rawFuncVendas);
+    if (!linhas.length) { toast('Nada para exportar no período.', 'info'); return; }
+    baixarArquivo(`vendas-funcionarios${sufixoAno()}.csv`, gerarCsv(linhas, [
+      { titulo: 'Ano', valor: r => r.ano },
+      { titulo: 'Mês', valor: r => r.mes },
+      { titulo: 'Funcionário', valor: r => r.funcionarios?.nome ?? '' },
+      { titulo: 'Vendido (R$)', valor: r => Number(r.valor) },
+    ]));
+  });
 </script>
 
-<style>
+<style is:global>
   .rel-card { margin-bottom: var(--sp-5); }
   .rel-filter-label { font-size: .75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; flex-shrink: 0; }
   .ano-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -570,4 +618,3 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   .comp-leg-dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; }
   .comp-vs { font-weight:700; color:var(--text-muted); padding:0 var(--sp-2); }
 </style>
-</AdminLayout>

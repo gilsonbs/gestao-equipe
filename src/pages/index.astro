@@ -1,44 +1,43 @@
 ---
 import '../styles/global.css';
+import Head from '../components/Head.astro';
+import { MESES } from '../lib/format';
 const base = import.meta.env.BASE_URL;
-const MESES = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-const now = new Date();
-const mesAtual = now.getMonth() + 1;
-const anoAtual = now.getFullYear();
+// O mês/ano exibidos são definidos no navegador (ver script): este
+// frontmatter roda no build, e a página ficaria presa ao mês do deploy.
 ---
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard — Gestão de Equipe</title>
-  <link rel="icon" href={`${base}favicon.svg`} />
+  <Head title="Dashboard — Gestão de Equipe" />
 </head>
 <body>
+<a class="pular-conteudo" href="#conteudo">Pular para o conteúdo</a>
 
 <header class="top-bar">
   <div class="top-bar-inner">
     <div class="brand">
-      <span class="brand-icon">💊</span>
+      <span class="brand-icon" aria-hidden="true">💊</span>
       <div class="brand-text">
         <div class="brand-title">Gestão de Equipe</div>
         <div class="brand-sub">Painel da equipe</div>
       </div>
     </div>
     <div style="display:flex;gap:var(--sp-2);align-items:center">
-      <button class="btn btn-sm export-btn" id="btn-export-pdf" title="Exportar dashboard como PDF">📄 <span>PDF</span></button>
-      <a href={`${base}admin/`} class="btn btn-sm admin-link">⚙️ <span>Admin</span></a>
+      <button type="button" class="btn btn-sm export-btn" id="btn-tema" aria-label="Mudar tema">🌙</button>
+      <button type="button" class="btn btn-sm export-btn" id="btn-export-pdf" aria-label="Exportar dashboard como PDF"><span aria-hidden="true">📄</span> <span class="btn-texto">PDF</span></button>
+      <a href={`${base}admin/`} class="btn btn-sm admin-link"><span aria-hidden="true">⚙️</span> <span class="btn-texto" id="admin-link-texto">Entrar</span></a>
     </div>
   </div>
   <div class="top-bar-period">
     <label class="period-label" for="sel-mes">Período</label>
     <div class="period-controls">
-      <select id="sel-mes" class="form-control">
+      <select id="sel-mes" class="form-control" aria-label="Mês">
         {MESES.slice(1).map((m, i) => (
-          <option value={i + 1} selected={i + 1 === mesAtual}>{m}</option>
+          <option value={i + 1}>{m}</option>
         ))}
       </select>
-      <input type="number" id="sel-ano" class="form-control" value={anoAtual}
+      <input type="number" id="sel-ano" class="form-control"
         min="2020" max="2100" aria-label="Ano" />
     </div>
   </div>
@@ -52,7 +51,13 @@ const anoAtual = now.getFullYear();
   <div id="print-periodo-label" class="print-header-periodo"></div>
 </div>
 
-<main class="dashboard">
+<main class="dashboard" id="conteudo" tabindex="-1">
+
+  <!-- Só para quem não está logado: explica por que vendas e metas não aparecem -->
+  <section class="section faixa-login" id="faixa-login" hidden>
+    <span>🔒 Vendas, metas e ranking ficam visíveis só para a equipe logada.</span>
+    <a class="btn btn-primary btn-sm" href={`${base}admin/login/?voltar=${encodeURIComponent(base + 'admin/')}`}>Entrar</a>
+  </section>
 
   <!-- Avisos ativos -->
   <section class="section" id="avisos-section" hidden>
@@ -61,20 +66,20 @@ const anoAtual = now.getFullYear();
 
   <!-- Stats Row -->
   <section class="grid-4 section" id="stats-row">
-    <div class="stat-card" id="stat-vendas-loja">
+    <div class="stat-card" id="stat-vendas-loja" data-requer-login hidden>
       <div class="stat-label">Vendas da Loja</div>
       <div class="stat-value loading-val">—</div>
       <div class="loja-progresso" hidden>
-        <div class="progress"><div class="progress-bar" id="loja-barra" style="width:0%"></div></div>
+        <div class="progress" role="progressbar" aria-label="Meta da loja" aria-valuemin="0" aria-valuemax="100" id="loja-progress"><div class="progress-bar" id="loja-barra" style="width:0%"></div></div>
       </div>
       <div class="stat-sub" id="loja-sub">este mês</div>
     </div>
-    <div class="stat-card" id="stat-total-metas">
+    <div class="stat-card" id="stat-total-metas" data-requer-login hidden>
       <div class="stat-label">Funcionários com Meta</div>
       <div class="stat-value loading-val">—</div>
       <div class="stat-sub">lançadas este mês</div>
     </div>
-    <div class="stat-card" id="stat-media-metas">
+    <div class="stat-card" id="stat-media-metas" data-requer-login hidden>
       <div class="stat-label">Atingimento Médio</div>
       <div class="stat-value loading-val">—</div>
       <div class="stat-sub">de metas este mês</div>
@@ -84,12 +89,17 @@ const anoAtual = now.getFullYear();
       <div class="stat-value loading-val">—</div>
       <div class="stat-sub">agendadas este mês</div>
     </div>
+    <div class="stat-card" id="stat-aniv" data-so-publico hidden>
+      <div class="stat-label">Aniversariantes</div>
+      <div class="stat-value loading-val">—</div>
+      <div class="stat-sub">neste mês</div>
+    </div>
   </section>
 
   <!-- Ritmo de Vendas (só aparece quando há meta da loja definida) -->
   <section id="ritmo-section" class="card section" hidden>
     <div class="card-header">
-      <span class="card-title">📈 Ritmo de Vendas</span>
+      <span class="card-title"><span aria-hidden="true">📈</span> Ritmo de Vendas</span>
       <span id="ritmo-status" class="badge"></span>
     </div>
     <div class="card-body" id="ritmo-body"></div>
@@ -98,20 +108,36 @@ const anoAtual = now.getFullYear();
   <!-- Entregas por Mês -->
   <section id="entregas-section" class="card section" hidden>
     <div class="card-header">
-      <span class="card-title">📦 Entregas por Mês</span>
+      <span class="card-title"><span aria-hidden="true">📦</span> Entregas por Mês</span>
     </div>
     <div class="card-body" id="entregas-body"></div>
+  </section>
+
+  <!-- Escala da semana (pública: só turnos publicados, sem faltas) -->
+  <section class="card section" id="escala-semana-section" hidden>
+    <div class="card-header">
+      <span class="card-title"><span aria-hidden="true">🗓️</span> Escala da Semana</span>
+      <div class="semana-nav">
+        <button type="button" class="btn btn-ghost btn-sm" id="semana-ant" aria-label="Semana anterior">‹</button>
+        <span id="semana-label" style="font-size:.8rem;color:var(--text-muted);min-width:9rem;text-align:center"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="semana-prox" aria-label="Próxima semana">›</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="semana-hoje">Hoje</button>
+      </div>
+    </div>
+    <div class="card-body" id="escala-semana-body" style="padding:0">
+      <div class="loading"><div class="spinner"></div> Carregando...</div>
+    </div>
   </section>
 
   <!-- Calendário de Folgas — largura total, uma posição acima das metas -->
   <div class="card section">
     <div class="card-header">
-      <span class="card-title">📅 Folgas & Férias</span>
-      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-        <button class="btn btn-ghost btn-sm filter-tipo active" data-tipo="">Todos</button>
-        <button class="btn btn-ghost btn-sm filter-tipo" data-tipo="folga">Folgas</button>
-        <button class="btn btn-ghost btn-sm filter-tipo" data-tipo="ferias">Férias</button>
-        <button class="btn btn-ghost btn-sm filter-tipo" data-tipo="horario">Horários</button>
+      <span class="card-title"><span aria-hidden="true">📅</span> Folgas & Férias</span>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap" role="group" aria-label="Filtrar por tipo">
+        <button type="button" class="btn btn-ghost btn-sm filter-tipo active" aria-pressed="true" data-tipo="">Todos</button>
+        <button type="button" class="btn btn-ghost btn-sm filter-tipo" aria-pressed="false" data-tipo="folga">Folgas</button>
+        <button type="button" class="btn btn-ghost btn-sm filter-tipo" aria-pressed="false" data-tipo="ferias">Férias</button>
+        <button type="button" class="btn btn-ghost btn-sm filter-tipo" aria-pressed="false" data-tipo="horario">Horários</button>
       </div>
     </div>
     <div class="card-body" id="folgas-body">
@@ -120,10 +146,10 @@ const anoAtual = now.getFullYear();
   </div>
 
   <div class="grid-2 section">
-    <!-- Metas dos Funcionários -->
-    <div class="card">
+    <!-- Metas dos Funcionários (só logado) -->
+    <div class="card" data-requer-login hidden>
       <div class="card-header">
-        <span class="card-title">🎯 Metas dos Funcionários</span>
+        <span class="card-title"><span aria-hidden="true">🎯</span> Metas dos Funcionários</span>
         <span id="metas-periodo" style="font-size:.8rem;color:#64748b"></span>
       </div>
       <div class="card-body" id="metas-body">
@@ -131,12 +157,12 @@ const anoAtual = now.getFullYear();
       </div>
     </div>
 
-    <!-- Coluna direita: Escalas + Aniversários -->
-    <div style="display:flex;flex-direction:column;gap:var(--sp-5)">
+    <!-- Coluna direita: Escalas + Aniversários (ocupa a linha toda sem login) -->
+    <div class="coluna-direita">
       <!-- Escalas de Trabalho -->
       <div class="card" id="escalas-section" hidden>
         <div class="card-header">
-          <span class="card-title">📋 Escalas de Trabalho</span>
+          <span class="card-title"><span aria-hidden="true">📋</span> Escalas de Trabalho</span>
         </div>
         <div class="card-body" id="escalas-body">
           <div class="loading"><div class="spinner"></div></div>
@@ -146,7 +172,7 @@ const anoAtual = now.getFullYear();
       <!-- Aniversários -->
       <div class="card">
         <div class="card-header">
-          <span class="card-title">🎂 Aniversários do Mês</span>
+          <span class="card-title"><span aria-hidden="true">🎂</span> Aniversários do Mês</span>
           <span id="aniv-periodo" style="font-size:.8rem;color:var(--text-muted)"></span>
         </div>
         <div class="card-body" id="aniv-body">
@@ -156,11 +182,11 @@ const anoAtual = now.getFullYear();
     </div>
   </div>
 
-  <!-- Vendas por Funcionário & Ranking Colaborativo de Pontuação Operacional -->
-  <div class="grid-2 section">
+  <!-- Vendas por Funcionário & Ranking (só logado) -->
+  <div class="grid-2 section" data-requer-login hidden>
     <div class="card">
       <div class="card-header">
-        <span class="card-title">💰 Vendas por Funcionário</span>
+        <span class="card-title"><span aria-hidden="true">💰</span> Vendas por Funcionário</span>
         <span id="vendas-periodo" style="font-size:.8rem;color:#64748b"></span>
       </div>
       <div class="card-body" id="vendas-body">
@@ -170,7 +196,7 @@ const anoAtual = now.getFullYear();
 
     <div class="card">
       <div class="card-header">
-        <span class="card-title">🏆 Ranking Operacional & Atendimento</span>
+        <span class="card-title"><span aria-hidden="true">🏆</span> Ranking Operacional & Atendimento</span>
         <span id="ranking-periodo" style="font-size:.8rem;color:#64748b"></span>
       </div>
       <div class="card-body" id="ranking-body">
@@ -183,13 +209,13 @@ const anoAtual = now.getFullYear();
   <section class="card section">
     <details id="prod-details">
       <summary class="hist-summary">
-        <span class="card-title">💊 Top Produtos</span>
+        <span class="card-title"><span aria-hidden="true">💊</span> Top Produtos</span>
         <span class="hist-chevron">▾</span>
       </summary>
       <div class="card-body" style="padding-top:var(--sp-3)">
         <div class="prod-filtros" style="margin-bottom:var(--sp-3)">
-          <input class="form-control" id="busca-prod" placeholder="🔍 Nome ou substância..." />
-          <select class="form-control" id="prod-mes">
+          <input class="form-control" id="busca-prod" type="search" aria-label="Buscar produto" placeholder="🔍 Nome ou substância..." />
+          <select class="form-control" id="prod-mes" aria-label="Filtrar produtos por mês">
             <option value="">Todos os meses</option>
             {MESES.slice(1).map((m, i) => (
               <option value={i + 1}>{m}</option>
@@ -207,7 +233,7 @@ const anoAtual = now.getFullYear();
   <section class="card section">
     <details id="hist-details">
       <summary class="hist-summary">
-        <span class="card-title">🗂️ Histórico de avisos</span>
+        <span class="card-title"><span aria-hidden="true">🗂️</span> Histórico de avisos</span>
         <span class="hist-meta"><span id="hist-count">—</span> <span class="hist-chevron">▾</span></span>
       </summary>
       <div class="card-body" id="historico-body">
@@ -219,7 +245,7 @@ const anoAtual = now.getFullYear();
   <!-- Reuniões -->
   <section class="card section" id="reunioes-section" hidden>
     <div class="card-header">
-      <span class="card-title">🗓️ Reuniões</span>
+      <span class="card-title"><span aria-hidden="true">🗓️</span> Reuniões</span>
     </div>
     <div class="card-body" id="reunioes-body">
       <div class="loading"><div class="spinner"></div> Carregando...</div>
@@ -230,157 +256,138 @@ const anoAtual = now.getFullYear();
 
 <script>
   import { supabase } from '../lib/supabase';
-  import { intervaloDoMes, formatarData } from '../lib/dates';
+  import type { EscalaPublica, FolgaPublica, FuncionarioPublico } from '../lib/supabase';
+  import { aplicarPeriodoAtual, diasNoMes, formatarData, intervaloDoMes, ultimosMeses } from '../lib/dates';
+  import { brl, brlInteiro, classePercentual, compacto, h, MESES, MESES_CURTO, nomeResumido, numero, rotuloPercentual } from '../lib/format';
   import { renderMd } from '../lib/markdown';
-
-
-  const MESES = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-  const MESES_SHORT = ['','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-
-  /* Os avisos são escritos por pessoas e vão para innerHTML — escapar
-     é o que impede que um "<" no texto quebre ou injete marcação. */
-  function escapeHtml(s: string) {
-    return String(s).replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-  }
+  import { obterSessao } from '../lib/auth';
+  import { calcularRanking, descreverFormula, normalizarPesos } from '../lib/ranking';
+  import { acumuladoDiario, calcularRitmo } from '../lib/ritmo';
+  import { formatTimeShort, formatWeekRangeLabel, getMonday, getWeekDays } from '../lib/shifthub';
+  import { blocoErro } from '../lib/ui';
+  import { iniciarTema } from '../lib/tema';
 
   const TIPOS_AVISO: Record<string, { classe: string; icone: string; rotulo: string }> = {
     info:    { classe: 'aviso-info',    icone: 'ℹ️', rotulo: 'Informativo' },
     atencao: { classe: 'aviso-atencao', icone: '⚠️', rotulo: 'Atenção' },
     urgente: { classe: 'aviso-urgente', icone: '🚨', rotulo: 'Urgente' },
   };
+  const ROTULO_TIPO: Record<string, string> = { folga: 'Folga', ferias: 'Férias', horario: 'Horário' };
+  const COR_CLASSE: Record<string, string> = {
+    success: 'var(--success)', warning: 'var(--warning)', danger: 'var(--danger)', neutral: 'var(--text-subtle)',
+  };
 
   const selMes = document.getElementById('sel-mes') as HTMLSelectElement;
   const selAno = document.getElementById('sel-ano') as HTMLInputElement;
+  // Mês corrente vem do relógio do navegador, não do dia do build.
+  aplicarPeriodoAtual(selMes, selAno);
+
+  iniciarTema(document.getElementById('btn-tema'));
 
   function getMes() { return parseInt(selMes.value); }
   function getAno() { return parseInt(selAno.value); }
 
+  /** true quando há alguém da equipe logado neste navegador. */
+  let logado = false;
+
+  function progressBar(pct: number, cls: string, rotulo: string) {
+    const largura = Math.max(0, Math.min(pct, 100));
+    return `<div class="progress" role="progressbar" aria-label="${h(rotulo)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(largura)}">
+      <div class="progress-bar ${cls}" style="width:${largura}%"></div>
+    </div>`;
+  }
+
   // ===== RITMO DE VENDAS =====
-  function gerarGraficoRitmo(diasNoMes: number, diaDecorrido: number, meta: number, realizado: number, projecao: number, cls: string) {
+  function gerarGraficoRitmo(total: number, diaDecorrido: number, meta: number, realizado: number, projecao: number, cls: string, serie: number[] | null) {
     const W = 400, H = 130;
     const pad = { t: 8, r: 12, b: 24, l: 52 };
     const aw = W - pad.l - pad.r;
     const ah = H - pad.t - pad.b;
-    const yMax = Math.max(meta, projecao, 1) * 1.06;
-    const xS = (d: number) => (pad.l + (d / diasNoMes) * aw).toFixed(1);
+    const yMax = Math.max(meta, projecao, realizado, 1) * 1.06;
+    const xS = (d: number) => (pad.l + (d / total) * aw).toFixed(1);
     const yS = (v: number) => (pad.t + ah - (v / yMax) * ah).toFixed(1);
-    const clrMap: Record<string, string> = { success: 'var(--success)', warning: 'var(--warning)', danger: 'var(--danger)' };
-    const clr = clrMap[cls] ?? 'var(--accent)';
-    const fmtShort = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(Math.round(v));
+    const clr = COR_CLASSE[cls] ?? 'var(--accent)';
 
     const gridVals = [0, meta / 2, meta];
-    const gridLines = gridVals.map(v => {
-      const y = yS(v);
-      return `<line x1="${pad.l}" y1="${y}" x2="${pad.l + aw}" y2="${y}" stroke="var(--slate-200)" stroke-width="1"/>`;
-    }).join('');
-    const yLabels = gridVals.map(v => {
-      const y = (parseFloat(yS(v)) + 3.5).toFixed(1);
-      return `<text x="${pad.l - 4}" y="${y}" text-anchor="end" font-size="9" fill="var(--text-muted)">R$${fmtShort(v)}</text>`;
-    }).join('');
+    const gridLines = gridVals.map(v =>
+      `<line x1="${pad.l}" y1="${yS(v)}" x2="${pad.l + aw}" y2="${yS(v)}" stroke="var(--track)" stroke-width="1"/>`).join('');
+    const yLabels = gridVals.map(v =>
+      `<text x="${pad.l - 4}" y="${(parseFloat(yS(v)) + 3.5).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--text-muted)">R$${compacto(v)}</text>`).join('');
 
-    const paceD = `M${xS(0)} ${yS(0)} L${xS(diasNoMes)} ${yS(meta)}`;
-    const actualD = diaDecorrido > 0 ? `M${xS(0)} ${yS(0)} L${xS(diaDecorrido)} ${yS(realizado)}` : '';
-    const projD = diaDecorrido > 0 && diaDecorrido < diasNoMes
-      ? `M${xS(diaDecorrido)} ${yS(realizado)} L${xS(diasNoMes)} ${yS(projecao)}` : '';
+    const paceD = `M${xS(0)} ${yS(0)} L${xS(total)} ${yS(meta)}`;
+    // Com datas de venda, a linha real segue o acumulado dia a dia;
+    // sem elas, é uma reta do dia 1 até hoje.
+    const actualD = diaDecorrido <= 0 ? '' : serie
+      ? 'M' + serie.map((v, d) => `${xS(d)} ${yS(v)}`).join(' L')
+      : `M${xS(0)} ${yS(0)} L${xS(diaDecorrido)} ${yS(realizado)}`;
+    const projD = diaDecorrido > 0 && diaDecorrido < total
+      ? `M${xS(diaDecorrido)} ${yS(realizado)} L${xS(total)} ${yS(projecao)}` : '';
+    const todayLine = diaDecorrido > 0 && diaDecorrido < total
+      ? `<line x1="${xS(diaDecorrido)}" y1="${pad.t}" x2="${xS(diaDecorrido)}" y2="${pad.t + ah}" stroke="var(--slate-300)" stroke-width="1" stroke-dasharray="3,3"/>` : '';
+    const dotActual = diaDecorrido > 0 ? `<circle cx="${xS(diaDecorrido)}" cy="${yS(realizado)}" r="3.5" fill="${clr}"/>` : '';
+    const dotProj = projD ? `<circle cx="${xS(total)}" cy="${yS(projecao)}" r="3" fill="${clr}" fill-opacity=".4" stroke="${clr}" stroke-width="1.5"/>` : '';
+    const xLbls = [1, Math.round(total / 2), total].map(d =>
+      `<text x="${xS(d)}" y="${H - 4}" text-anchor="middle" font-size="9" fill="var(--text-muted)">${d}</text>`).join('');
 
-    const todayLine = diaDecorrido > 0 && diaDecorrido < diasNoMes
-      ? `<line x1="${xS(diaDecorrido)}" y1="${pad.t}" x2="${xS(diaDecorrido)}" y2="${pad.t + ah}" stroke="var(--slate-300)" stroke-width="1" stroke-dasharray="3,3"/>`
-      : '';
-    const dotActual = diaDecorrido > 0
-      ? `<circle cx="${xS(diaDecorrido)}" cy="${yS(realizado)}" r="3.5" fill="${clr}"/>`
-      : '';
-    const dotProj = diaDecorrido > 0 && diaDecorrido < diasNoMes
-      ? `<circle cx="${xS(diasNoMes)}" cy="${yS(projecao)}" r="3" fill="${clr}" fill-opacity=".4" stroke="${clr}" stroke-width="1.5"/>`
-      : '';
-
-    const xLbls = [1, Math.round(diasNoMes / 2), diasNoMes].map(d =>
-      `<text x="${xS(d)}" y="${H - 4}" text-anchor="middle" font-size="9" fill="var(--text-muted)">${d}</text>`
-    ).join('');
-
-    return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">
+    const descricao = `Realizado ${brlInteiro(realizado)} até o dia ${diaDecorrido}; meta ${brlInteiro(meta)}; projeção ${brlInteiro(projecao)}.`;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible" role="img" aria-label="${h(descricao)}">
       ${gridLines}${yLabels}${todayLine}
-      <path d="${paceD}" fill="none" stroke="var(--slate-300)" stroke-width="1.5" stroke-dasharray="4,3"/>
-      ${actualD ? `<path d="${actualD}" fill="none" stroke="${clr}" stroke-width="2.5"/>` : ''}
+      <path d="${paceD}" fill="none" stroke="var(--slate-400)" stroke-width="1.5" stroke-dasharray="4,3"/>
+      ${actualD ? `<path d="${actualD}" fill="none" stroke="${clr}" stroke-width="2.5" stroke-linejoin="round"/>` : ''}
       ${projD ? `<path d="${projD}" fill="none" stroke="${clr}" stroke-width="1.5" stroke-dasharray="5,4" stroke-opacity=".75"/>` : ''}
       ${dotActual}${dotProj}${xLbls}
     </svg>`;
   }
 
-  function renderRitmo(lojaData: any, mes: number, ano: number) {
+  async function renderRitmo(lojaData: any, mes: number, ano: number) {
     const section = document.getElementById('ritmo-section') as HTMLElement;
-    if (!lojaData) { section.hidden = true; return; }
-    const meta = Number(lojaData.valor_meta ?? 0);
-    const realizado = Number(lojaData.valor_realizado ?? 0);
-    if (meta <= 0) { section.hidden = true; return; }
-
+    const meta = Number(lojaData?.valor_meta ?? 0);
+    const realizado = Number(lojaData?.valor_realizado ?? 0);
+    if (!lojaData || meta <= 0) { section.hidden = true; return; }
     section.hidden = false;
 
-    const diasNoMes = new Date(ano, mes, 0).getDate();
-    const hoje = new Date();
-    const ehMesAtual = hoje.getMonth() + 1 === mes && hoje.getFullYear() === ano;
-    const ehMesFuturo = ano > hoje.getFullYear() || (ano === hoje.getFullYear() && mes > hoje.getMonth() + 1);
+    const r = calcularRitmo(meta, realizado, mes, ano);
+    const { data: lancamentos } = await supabase
+      .from('vendas_loja').select('valor_total, data_venda').eq('mes', mes).eq('ano', ano);
+    const serie = r.diaDecorrido > 0 ? acumuladoDiario(lancamentos ?? [], mes, ano, r.diaDecorrido) : null;
 
-    const diaDecorrido = ehMesAtual ? hoje.getDate() : ehMesFuturo ? 0 : diasNoMes;
-    const diasRestantes = ehMesAtual ? diasNoMes - hoje.getDate() : 0;
+    const labels = { success: 'No ritmo ✓', warning: 'Atenção ⚠️', danger: 'Abaixo do ritmo' };
+    const badge = document.getElementById('ritmo-status')!;
+    badge.textContent = labels[r.situacao];
+    badge.className = `badge badge-${r.situacao}`;
 
-    const ritmoAtual = diaDecorrido > 0 ? realizado / diaDecorrido : 0;
-    const projecao = ritmoAtual > 0 ? Math.round(ritmoAtual * diasNoMes) : realizado;
-    const necessarioPorDia = diasRestantes > 0 ? Math.max(meta - realizado, 0) / diasRestantes : 0;
-
-    const cls = projecao >= meta ? 'success' : projecao >= meta * 0.85 ? 'warning' : 'danger';
-    const clsLabels: Record<string, string> = { success: 'No ritmo ✓', warning: 'Atenção ⚠️', danger: 'Abaixo do ritmo' };
-
-    const statusBadge = document.getElementById('ritmo-status')!;
-    statusBadge.textContent = clsLabels[cls];
-    statusBadge.className = `badge badge-${cls}`;
-
-    const fmt = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
-
-    type KpiItem = { label: string; valor: string; sub: string; highlight: boolean };
-    const kpis: KpiItem[] = [
-      { label: 'Realizado', valor: fmt(realizado), sub: `de ${fmt(meta)} de meta`, highlight: false },
+    const kpis = [
+      { label: 'Realizado', valor: brlInteiro(realizado), sub: `de ${brlInteiro(meta)} de meta`, destaque: false },
       {
-        label: diasRestantes > 0 ? 'Necessário/dia' : 'Média/dia',
-        valor: fmt(diasRestantes > 0 ? necessarioPorDia : ritmoAtual),
-        sub: diasRestantes > 0 ? `para bater a meta em ${diasRestantes} dias` : 'ao longo do mês',
-        highlight: false,
+        label: r.diasRestantes > 0 ? 'Necessário/dia' : 'Média/dia',
+        valor: brlInteiro(r.diasRestantes > 0 ? r.necessarioPorDia : r.mediaDiaria),
+        sub: r.diasRestantes > 0 ? `para bater a meta em ${r.diasRestantes} dias` : 'ao longo do mês',
+        destaque: false,
       },
       {
         label: 'Projeção final',
-        valor: fmt(projecao),
-        sub: projecao >= meta ? `acima da meta (${fmt(projecao - meta)})` : `falta ${fmt(meta - projecao)}`,
-        highlight: true,
+        valor: brlInteiro(r.projecao),
+        sub: r.projecao >= meta ? `acima da meta (${brlInteiro(r.projecao - meta)})` : `falta ${brlInteiro(meta - r.projecao)}`,
+        destaque: true,
       },
     ];
 
-    const body = document.getElementById('ritmo-body')!;
-    body.innerHTML = `
-      <div class="ritmo-chart">${gerarGraficoRitmo(diasNoMes, diaDecorrido, meta, realizado, projecao, cls)}</div>
+    document.getElementById('ritmo-body')!.innerHTML = `
+      <div class="ritmo-chart">${gerarGraficoRitmo(r.diasNoMes, r.diaDecorrido, meta, realizado, r.projecao, r.situacao, serie)}</div>
+      <div style="font-size:.72rem;color:var(--text-muted);margin:-.25rem 0 .5rem">
+        ${serie ? 'Linha cheia: vendas acumuladas dia a dia.' : 'Lance as vendas com data para ver a curva diária.'}
+        Tracejado cinza: ritmo ideal até a meta.
+      </div>
       <div class="ritmo-kpis">
-        ${kpis.map(k => {
-          const style = k.highlight ? ` style="color:var(--${cls})"` : '';
-          return `<div class="ritmo-kpi">
-            <div class="ritmo-kpi-label">${k.label}</div>
-            <div class="ritmo-kpi-valor"${style}>${k.valor}</div>
-            <div class="ritmo-kpi-sub">${k.sub}</div>
-          </div>`;
-        }).join('')}
+        ${kpis.map(k => `<div class="ritmo-kpi">
+          <div class="ritmo-kpi-label">${k.label}</div>
+          <div class="ritmo-kpi-valor"${k.destaque ? ` style="color:var(--${r.situacao})"` : ''}>${k.valor}</div>
+          <div class="ritmo-kpi-sub">${k.sub}</div>
+        </div>`).join('')}
       </div>`;
   }
 
   // ===== ENTREGAS =====
-  function getUltimosMeses(mes: number, ano: number, n: number = 6) {
-    const lista: { mes: number; ano: number }[] = [];
-    for (let i = n - 1; i >= 0; i--) {
-      let m = mes - i;
-      let a = ano;
-      while (m <= 0) { m += 12; a--; }
-      lista.push({ mes: m, ano: a });
-    }
-    return lista;
-  }
-
   function gerarGraficoEntregas(dados: { mes: number; ano: number; quantidade: number }[], mesSel: number, anoSel: number) {
     const W = 400, H = 140;
     const pad = { t: 24, r: 12, b: 26, l: 12 };
@@ -388,7 +395,6 @@ const anoAtual = now.getFullYear();
     const ah = H - pad.t - pad.b;
     const n = dados.length;
     if (n === 0) return '';
-
     const maxVal = Math.max(...dados.map(d => d.quantidade), 1);
     const gap = 8;
     const barW = Math.floor((aw - (n - 1) * gap) / n);
@@ -396,70 +402,54 @@ const anoAtual = now.getFullYear();
     const bars = dados.map((d, i) => {
       const x = pad.l + i * (barW + gap);
       const isSel = d.mes === mesSel && d.ano === anoSel;
-      const barH = d.quantidade > 0
-        ? Math.max(Math.round((d.quantidade / maxVal) * ah), 4)
-        : 2;
+      const barH = d.quantidade > 0 ? Math.max(Math.round((d.quantidade / maxVal) * ah), 4) : 2;
       const y = pad.t + ah - barH;
-      const fill = isSel ? 'var(--accent)' : (d.quantidade > 0 ? 'var(--slate-200)' : 'var(--slate-100)');
+      const fill = isSel ? 'var(--accent)' : (d.quantidade > 0 ? 'var(--slate-300)' : 'var(--slate-200)');
       const textFill = isSel ? 'var(--accent)' : 'var(--text-muted)';
       const fw = isSel ? '700' : '400';
-      const label = MESES_SHORT[d.mes];
       return [
-        `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="3" fill="${fill}"/>`,
+        `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="3" fill="${fill}"><title>${MESES_CURTO[d.mes]}/${d.ano}: ${d.quantidade} entregas</title></rect>`,
         d.quantidade > 0 ? `<text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10" fill="${textFill}" font-weight="${fw}">${d.quantidade}</text>` : '',
-        `<text x="${x + barW / 2}" y="${H - 6}" text-anchor="middle" font-size="9" fill="${textFill}" font-weight="${fw}">${label}</text>`,
+        `<text x="${x + barW / 2}" y="${H - 6}" text-anchor="middle" font-size="9" fill="${textFill}" font-weight="${fw}">${MESES_CURTO[d.mes]}</text>`,
       ].join('');
     }).join('');
 
-    return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${bars}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block" role="img" aria-label="Entregas nos últimos ${n} meses">${bars}</svg>`;
   }
 
   async function loadEntregas() {
     const mes = getMes(); const ano = getAno();
     const section = document.getElementById('entregas-section') as HTMLElement;
     const body = document.getElementById('entregas-body')!;
+    const periodos = ultimosMeses(mes, ano, 6);
 
-    const periodos = getUltimosMeses(mes, ano, 6);
+    const { data, error } = await supabase.from('entregas').select('mes, ano, quantidade').order('ano').order('mes');
+    if (error) {
+      section.hidden = false;
+      body.innerHTML = blocoErro('Erro ao carregar entregas', error);
+      return;
+    }
 
-    const { data, error } = await supabase
-      .from('entregas')
-      .select('mes, ano, quantidade')
-      .order('ano').order('mes');
-
-    if (error) { section.hidden = true; return; }
-
-    const dataMap = new Map<string, number>();
-    (data ?? []).forEach((d: any) => dataMap.set(`${d.ano}-${d.mes}`, Number(d.quantidade)));
-
-    const dados = periodos.map(p => ({
-      mes: p.mes,
-      ano: p.ano,
-      quantidade: dataMap.get(`${p.ano}-${p.mes}`) ?? 0,
-    }));
+    const mapa = new Map<string, number>();
+    (data ?? []).forEach((d: any) => mapa.set(`${d.ano}-${d.mes}`, Number(d.quantidade)));
+    const dados = periodos.map(p => ({ ...p, quantidade: mapa.get(`${p.ano}-${p.mes}`) ?? 0 }));
 
     if (dados.every(d => d.quantidade === 0)) { section.hidden = true; return; }
     section.hidden = false;
 
-    const idx = dados.length - 1;
-    const qtdAtual = dados[idx].quantidade;
-    const prev = idx >= 1 ? dados[idx - 1] : null;
-    const qtdPrev = prev?.quantidade ?? 0;
-
-    const delta = prev !== null && qtdPrev > 0
-      ? Math.round(((qtdAtual - qtdPrev) / qtdPrev) * 100)
-      : null;
-
+    const atual = dados[dados.length - 1].quantidade;
+    const prev = dados[dados.length - 2] ?? null;
+    const delta = prev && prev.quantidade > 0 ? Math.round(((atual - prev.quantidade) / prev.quantidade) * 100) : null;
     const deltaHtml = delta !== null
       ? `<div class="entregas-delta" style="color:${delta >= 0 ? 'var(--success)' : 'var(--danger)'}">
-           ${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% vs ${MESES_SHORT[prev!.mes]}
-         </div>`
-      : '';
+           <span aria-hidden="true">${delta >= 0 ? '▲' : '▼'}</span> ${delta >= 0 ? 'alta' : 'queda'} de ${Math.abs(delta)}% vs ${MESES_CURTO[prev!.mes]}
+         </div>` : '';
 
     body.innerHTML = `
       <div class="entregas-wrap">
         <div class="entregas-stat">
-          <div class="entregas-num">${qtdAtual.toLocaleString('pt-BR')}</div>
-          <div class="entregas-label">em ${MESES_SHORT[mes]}/${ano}</div>
+          <div class="entregas-num">${numero(atual)}</div>
+          <div class="entregas-label">em ${MESES_CURTO[mes]}/${ano}</div>
           ${deltaHtml}
         </div>
         <div class="entregas-chart">${gerarGraficoEntregas(dados, mes, ano)}</div>
@@ -467,102 +457,100 @@ const anoAtual = now.getFullYear();
   }
 
   // ===== STATS =====
+  function setStat(id: string, texto: string) {
+    document.getElementById(id)!.querySelector('.stat-value')!.textContent = texto;
+  }
+
   async function loadStats() {
     const mes = getMes(); const ano = getAno();
     const { inicio, fim } = intervaloDoMes(mes, ano);
-    const [lojaRes, desempenhoRes, folgasRes] = await Promise.all([
+
+    const folgasRes = await supabase.from('publico_folgas').select('id', { count: 'exact', head: true })
+      .lte('data_inicio', fim).gte('data_fim', inicio);
+    setStat('stat-folgas', folgasRes.error ? '!' : String(folgasRes.count ?? 0));
+
+    if (!logado) return;
+
+    const [lojaRes, desempenhoRes] = await Promise.all([
       supabase.from('desempenho_loja').select('*').eq('mes', mes).eq('ano', ano).maybeSingle(),
       supabase.from('desempenho_mensal').select('valor_meta, percentual').eq('mes', mes).eq('ano', ano),
-      supabase.from('folgas').select('id', { count: 'exact', head: true })
-        .lte('data_inicio', fim).gte('data_fim', inicio),
     ]);
+
+    if (lojaRes.error || desempenhoRes.error) {
+      setStat('stat-vendas-loja', '!');
+      document.getElementById('loja-sub')!.textContent = 'erro ao carregar';
+    }
 
     const totalLoja = Number(lojaRes.data?.valor_realizado ?? 0);
     const metaLoja = Number(lojaRes.data?.valor_meta ?? 0);
-    document.getElementById('stat-vendas-loja')!.querySelector('.stat-value')!.textContent =
-      `R$ ${totalLoja.toLocaleString('pt-BR', {minimumFractionDigits:2})}`;
+    if (!lojaRes.error) setStat('stat-vendas-loja', brl(totalLoja));
 
-    // A barra só aparece quando há meta definida — sem meta, não há
-    // progresso a mostrar, e o card volta a ser só o valor do mês.
+    // A barra só aparece quando há meta definida.
     const progressoEl = document.querySelector('.loja-progresso') as HTMLElement;
     const subEl = document.getElementById('loja-sub')!;
     if (metaLoja > 0) {
-      const pctLoja = Number(lojaRes.data?.percentual ?? 0);
+      const pct = Number(lojaRes.data?.percentual ?? 0);
+      const cls = classePercentual(pct);
       const barra = document.getElementById('loja-barra') as HTMLElement;
-      barra.style.width = `${Math.min(pctLoja, 100)}%`;
-      barra.className = 'progress-bar ' + (pctLoja >= 100 ? 'success' : pctLoja >= 70 ? 'warning' : 'danger');
+      barra.style.width = `${Math.min(pct, 100)}%`;
+      barra.className = `progress-bar ${cls}`;
+      document.getElementById('loja-progress')!.setAttribute('aria-valuenow', String(Math.min(pct, 100)));
       progressoEl.hidden = false;
-      subEl.textContent = `${pctLoja}% da meta de R$ ${metaLoja.toLocaleString('pt-BR', {minimumFractionDigits:2})}`;
+      subEl.textContent = `${pct}% da meta de ${brl(metaLoja)} — ${rotuloPercentual(pct)}`;
     } else {
       progressoEl.hidden = true;
-      subEl.textContent = 'este mês';
+      if (!lojaRes.error) subEl.textContent = 'este mês';
     }
 
     const linhas = desempenhoRes.data ?? [];
-    const comMeta = linhas.filter((d: any) => Number(d.valor_meta) > 0);
-    document.getElementById('stat-total-metas')!.querySelector('.stat-value')!.textContent = String(comMeta.length);
+    setStat('stat-total-metas', String(linhas.filter((d: any) => Number(d.valor_meta) > 0).length));
 
-    // Só entra na média quem tem meta definida — quem vendeu sem meta
-    // tem percentual NULL e não deve puxar o indicador para baixo.
-    const comPercentual = linhas.filter((d: any) => d.percentual !== null);
-    const media = comPercentual.length > 0
-      ? Math.round(comPercentual.reduce((s: number, d: any) => s + Number(d.percentual), 0) / comPercentual.length)
-      : 0;
+    // Só entra na média quem tem meta definida.
+    const comPct = linhas.filter((d: any) => d.percentual !== null);
+    const media = comPct.length ? Math.round(comPct.reduce((s: number, d: any) => s + Number(d.percentual), 0) / comPct.length) : null;
     const mediaEl = document.getElementById('stat-media-metas')!.querySelector('.stat-value') as HTMLElement;
-    const temMedia = comPercentual.length > 0;
-    mediaEl.textContent = temMedia ? `${media}%` : '—';
-    // Sem nenhuma meta lançada não há desempenho ruim a sinalizar — pintar
-    // o traço de vermelho faria parecer alerta onde só falta informação.
-    mediaEl.style.color = !temMedia
-      ? 'var(--text-subtle)'
-      : media >= 100 ? 'var(--success)' : media >= 70 ? 'var(--warning)' : 'var(--danger)';
+    mediaEl.textContent = media === null ? '—' : `${media}%`;
+    mediaEl.style.color = COR_CLASSE[classePercentual(media)];
+    mediaEl.title = rotuloPercentual(media);
 
-    document.getElementById('stat-folgas')!.querySelector('.stat-value')!.textContent =
-      String(folgasRes.count ?? 0);
-
-    renderRitmo(lojaRes.data, mes, ano);
+    await renderRitmo(lojaRes.error ? null : lojaRes.data, mes, ano);
   }
 
   // ===== METAS =====
   async function loadMetas() {
     const mes = getMes(); const ano = getAno();
     document.getElementById('metas-periodo')!.textContent = `${MESES[mes]} ${ano}`;
-    const { data } = await supabase
-      .from('desempenho_mensal')
-      .select('*')
-      .eq('mes', mes).eq('ano', ano)
-      .gt('valor_meta', 0)
+    const body = document.getElementById('metas-body')!;
+    const { data, error } = await supabase
+      .from('desempenho_mensal').select('*')
+      .eq('mes', mes).eq('ano', ano).gt('valor_meta', 0)
       .order('valor_meta', { ascending: false });
 
-    const body = document.getElementById('metas-body')!;
+    if (error) { body.innerHTML = blocoErro('Erro ao carregar metas', error); return; }
     if (!data || data.length === 0) {
-      body.innerHTML = '<div class="empty"><div class="empty-icon">🎯</div>Nenhuma meta lançada para este período</div>';
+      body.innerHTML = '<div class="empty"><div class="empty-icon" aria-hidden="true">🎯</div>Nenhuma meta lançada para este período</div>';
       return;
     }
     const totalRealizado = data.reduce((s: number, m: any) => s + Number(m.valor_realizado ?? 0), 0);
     const totalMeta = data.reduce((s: number, m: any) => s + Number(m.valor_meta ?? 0), 0);
     const pctGeral = totalMeta > 0 ? Math.round((totalRealizado / totalMeta) * 100) : 0;
-    const clsGeral = pctGeral >= 100 ? 'success' : pctGeral >= 70 ? 'warning' : 'danger';
+    const clsGeral = classePercentual(pctGeral);
 
     const linhasHtml = data.map((m: any) => {
-      const pctReal = Number(m.percentual ?? 0);
-      const pct = Math.min(pctReal, 100);
-      const cls = pctReal >= 100 ? 'success' : pctReal >= 70 ? 'warning' : 'danger';
-      const color = pctReal >= 100 ? 'var(--success)' : pctReal >= 70 ? 'var(--warning)' : 'var(--danger)';
+      const pct = Number(m.percentual ?? 0);
+      const cls = classePercentual(pct);
       return `<div style="margin-bottom:1rem">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem">
-          <div>
-            <span style="font-weight:600">${escapeHtml(m.nome ?? '—')}</span>
-            ${m.cargo ? `<span style="font-size:.75rem;color:var(--text-muted);margin-left:.5rem">${escapeHtml(m.cargo)}</span>` : ''}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem;gap:.5rem">
+          <div style="min-width:0">
+            <span style="font-weight:600">${h(m.nome ?? '—')}</span>
+            ${m.cargo ? `<span style="font-size:.75rem;color:var(--text-muted);margin-left:.5rem">${h(m.cargo)}</span>` : ''}
           </div>
-          <span style="font-weight:700;color:${color}">${pctReal}%</span>
+          <span style="font-weight:700;color:${COR_CLASSE[cls]}" title="${rotuloPercentual(pct)}">${pct}%<span class="sr-only"> — ${rotuloPercentual(pct)}</span></span>
         </div>
-        <div class="progress" style="margin-bottom:.3rem">
-          <div class="progress-bar ${cls}" style="width:${pct}%"></div>
-        </div>
+        <div style="margin-bottom:.3rem">${progressBar(pct, cls, `Meta de ${m.nome ?? ''}`)}</div>
         <div style="display:flex;justify-content:space-between;font-size:.75rem;color:var(--text-muted)">
-          <span>Realizado: R$ ${Number(m.valor_realizado).toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
-          <span>Meta: R$ ${Number(m.valor_meta).toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
+          <span>Realizado: ${brl(m.valor_realizado)}</span>
+          <span>Meta: ${brl(m.valor_meta)}</span>
         </div>
       </div>`;
     }).join('');
@@ -570,14 +558,12 @@ const anoAtual = now.getFullYear();
     const resumoHtml = data.length > 1 ? `<div style="margin-top:.5rem;padding-top:.75rem;border-top:1px solid var(--border)">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem">
         <span style="font-size:.72rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em">Total da equipe</span>
-        <span style="font-weight:700;color:var(--${clsGeral})">${pctGeral}%</span>
+        <span style="font-weight:700;color:${COR_CLASSE[clsGeral]}">${pctGeral}%</span>
       </div>
-      <div class="progress" style="margin-bottom:.3rem">
-        <div class="progress-bar ${clsGeral}" style="width:${Math.min(pctGeral,100)}%"></div>
-      </div>
+      <div style="margin-bottom:.3rem">${progressBar(pctGeral, clsGeral, 'Meta total da equipe')}</div>
       <div style="display:flex;justify-content:space-between;font-size:.75rem;color:var(--text-muted)">
-        <span>R$ ${totalRealizado.toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
-        <span>Meta: R$ ${totalMeta.toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
+        <span>${brl(totalRealizado)}</span>
+        <span>Meta: ${brl(totalMeta)}</span>
       </div>
     </div>` : '';
 
@@ -588,52 +574,48 @@ const anoAtual = now.getFullYear();
   async function loadAniversarios() {
     const mes = getMes();
     document.getElementById('aniv-periodo')!.textContent = MESES[mes];
-
-    const { data, error } = await supabase
-      .from('funcionarios')
-      .select('nome, cargo, data_nascimento')
-      .eq('ativo', true)
-      .not('data_nascimento', 'is', null);
-
     const body = document.getElementById('aniv-body')!;
 
-    // Sem isto, uma falha na consulta apareceria como "nenhum
-    // aniversário" e esconderia o problema real.
+    // A view pública só tem dia e mês: o ano de nascimento (idade) não sai do banco.
+    const { data, error } = await supabase
+      .from('publico_funcionarios')
+      .select('nome, cargo, aniversario_dia, aniversario_mes')
+      .eq('ativo', true)
+      .not('aniversario_mes', 'is', null);
+
     if (error) {
-      body.innerHTML = `<div class="alert alert-danger" style="margin:0">Erro ao carregar aniversários: ${escapeHtml(error.message)}</div>`;
+      body.innerHTML = blocoErro('Erro ao carregar aniversários', error);
+      setStat('stat-aniv', '!');
       return;
     }
 
-    const comData = data ?? [];
+    const comData = (data ?? []) as Pick<FuncionarioPublico, 'nome' | 'cargo' | 'aniversario_dia' | 'aniversario_mes'>[];
     const aniv = comData
-      .filter((f: any) => f.data_nascimento && parseInt(f.data_nascimento.split('-')[1]) === mes)
-      .sort((a: any, b: any) => parseInt(a.data_nascimento.split('-')[2]) - parseInt(b.data_nascimento.split('-')[2]));
+      .filter(f => f.aniversario_mes === mes)
+      .sort((a, b) => (a.aniversario_dia ?? 0) - (b.aniversario_dia ?? 0));
+    setStat('stat-aniv', String(aniv.length));
 
-    const hoje = new Date();
     if (aniv.length === 0) {
-      // Distingue "ninguém faz aniversário neste mês" de "ninguém tem
-      // data de nascimento cadastrada" — problemas bem diferentes.
       body.innerHTML = comData.length === 0
-        ? `<div class="empty"><div class="empty-icon">🎂</div>
+        ? `<div class="empty"><div class="empty-icon" aria-hidden="true">🎂</div>
              Nenhum funcionário ativo tem data de nascimento cadastrada.<br>
              <span style="font-size:.85em">Preencha em Admin → Funcionários.</span>
            </div>`
-        : `<div class="empty"><div class="empty-icon">🎂</div>Nenhum aniversário em ${MESES[mes]}</div>`;
+        : `<div class="empty"><div class="empty-icon" aria-hidden="true">🎂</div>Nenhum aniversário em ${MESES[mes]}</div>`;
       return;
     }
-    body.innerHTML = aniv.map((f: any) => {
-      const day = parseInt(f.data_nascimento.split('-')[2]);
-      const anoNasc = parseInt(f.data_nascimento.split('-')[0]);
-      const birth = new Date(hoje.getFullYear(), mes - 1, day);
-      const isToday = birth.getDate() === hoje.getDate() && birth.getMonth() === hoje.getMonth();
-      const isPast = birth < hoje && !isToday;
-      const idadeAniversario = hoje.getFullYear() - anoNasc;
-      const opacityStyle = isPast ? 'opacity:.6;' : '';
-      return `<div style="display:flex;align-items:center;gap:.75rem;padding:.6rem 0;border-bottom:1px solid var(--border);${opacityStyle}">
-        <div style="font-size:1.5rem;min-width:2rem;text-align:center">${isToday ? '🎉' : '🎂'}</div>
+
+    const hoje = new Date();
+    const ehMesAtual = hoje.getMonth() + 1 === mes;
+    body.innerHTML = aniv.map(f => {
+      const dia = f.aniversario_dia ?? 0;
+      const isToday = ehMesAtual && dia === hoje.getDate();
+      const isPast = ehMesAtual ? dia < hoje.getDate() : (mes < hoje.getMonth() + 1);
+      return `<div style="display:flex;align-items:center;gap:.75rem;padding:.6rem 0;border-bottom:1px solid var(--border);${isPast ? 'opacity:.6;' : ''}">
+        <div style="font-size:1.5rem;min-width:2rem;text-align:center" aria-hidden="true">${isToday ? '🎉' : '🎂'}</div>
         <div style="flex:1">
-          <div style="font-weight:600${isToday ? ';color:var(--success)' : ''}">${escapeHtml(f.nome)}${isToday ? ' — Hoje! 🎉' : ''}</div>
-          <div style="font-size:.75rem;color:var(--text-muted)">${escapeHtml(f.cargo ?? '')} · Dia ${day} · ${idadeAniversario} anos</div>
+          <div style="font-weight:600${isToday ? ';color:var(--success)' : ''}">${h(f.nome)}${isToday ? ' — Hoje!' : ''}</div>
+          <div style="font-size:.75rem;color:var(--text-muted)">${f.cargo ? `${h(f.cargo)} · ` : ''}Dia ${dia}</div>
         </div>
         ${isToday ? '<span class="badge badge-success">Hoje</span>' : !isPast ? '<span class="badge badge-info">Em breve</span>' : ''}
       </div>`;
@@ -646,127 +628,88 @@ const anoAtual = now.getFullYear();
     const mes = getMes(); const ano = getAno();
     const { inicio, fim } = intervaloDoMes(mes, ano);
     let query = supabase
-      .from('folgas')
-      .select('*, funcionarios(nome)')
-      .lte('data_inicio', fim)
-      .gte('data_fim', inicio)
+      .from('publico_folgas').select('*')
+      .lte('data_inicio', fim).gte('data_fim', inicio)
       .order('data_inicio');
     if (folgaFilter) query = query.eq('tipo', folgaFilter);
     const { data, error } = await query;
 
     const body = document.getElementById('folgas-body')!;
-    if (error) {
-      body.innerHTML = `<div class="alert alert-danger" style="margin:0">Erro ao carregar folgas: ${escapeHtml(error.message)}</div>`;
-      return;
-    }
+    if (error) { body.innerHTML = blocoErro('Erro ao carregar folgas', error); return; }
     if (!data || data.length === 0) {
-      body.innerHTML = `<div class="empty"><div class="empty-icon">📅</div>Nenhuma folga ou férias em ${MESES[mes]}</div>`;
+      body.innerHTML = `<div class="empty"><div class="empty-icon" aria-hidden="true">📅</div>Nenhuma folga ou férias em ${MESES[mes]}</div>`;
       return;
     }
-
-    body.innerHTML = montarCalendario(data, mes, ano);
+    body.innerHTML = montarCalendario(data as FolgaPublica[], mes, ano);
   }
 
-  /**
-   * Distribui cada folga pelos dias que ela ocupa DENTRO do mês exibido.
-   * Um período pode começar no mês anterior ou terminar no seguinte, então
-   * as pontas são recortadas na borda do mês em vez de descartadas.
-   */
-  function diasOcupados(f: any, mes: number, ano: number, diasNoMes: number) {
+  /** Dias que a folga ocupa DENTRO do mês exibido (as pontas são recortadas). */
+  function diasOcupados(f: FolgaPublica, mes: number, ano: number, total: number) {
     const [ai, mi, di] = f.data_inicio.split('-').map(Number);
     const [af, mf, df] = f.data_fim.split('-').map(Number);
     const comecouAntes = ai < ano || (ai === ano && mi < mes);
     const terminaDepois = af > ano || (af === ano && mf > mes);
-    const primeiro = comecouAntes ? 1 : di;
-    const ultimo = terminaDepois ? diasNoMes : df;
     const dias: number[] = [];
-    for (let d = primeiro; d <= ultimo; d++) dias.push(d);
+    for (let d = comecouAntes ? 1 : di; d <= (terminaDepois ? total : df); d++) dias.push(d);
     return dias;
   }
 
-  function nomeResumido(nome: string) {
-    const partes = nome.trim().split(/\s+/);
-    if (partes.length <= 1) return partes[0] ?? nome;
-    return `${partes[0]} ${partes[partes.length - 1]}`;
-  }
+  type PessoaDia = { nome: string; tipo: string; observacao?: string };
 
-  function montarCalendario(folgas: any[], mes: number, ano: number) {
-    const diasNoMes = new Date(ano, mes, 0).getDate();
-    const vaziosNoInicio = new Date(ano, mes - 1, 1).getDay(); // 0 = domingo
+  function montarCalendario(folgas: FolgaPublica[], mes: number, ano: number) {
+    const total = diasNoMes(mes, ano);
+    const vaziosNoInicio = new Date(ano, mes - 1, 1).getDay();
 
-    // dia -> lista de quem está de folga/férias naquele dia
-    const porDia = new Map<number, { nome: string; tipo: string; observacao?: string }[]>();
+    const porDia = new Map<number, PessoaDia[]>();
     for (const f of folgas) {
-      const nome = f.funcionarios?.nome ?? '—';
-      for (const d of diasOcupados(f, mes, ano, diasNoMes)) {
+      for (const d of diasOcupados(f, mes, ano, total)) {
         if (!porDia.has(d)) porDia.set(d, []);
-        porDia.get(d)!.push({ nome, tipo: f.tipo, observacao: f.observacao ?? undefined });
+        porDia.get(d)!.push({ nome: f.nome ?? '—', tipo: f.tipo, observacao: f.observacao ?? undefined });
       }
     }
 
     const hoje = new Date();
     const ehMesAtual = hoje.getMonth() + 1 === mes && hoje.getFullYear() === ano;
-    const diaHoje = hoje.getDate();
+    const cabecalho = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+      .map(d => `<div class="cal-dow" role="columnheader" aria-label="${d}"><span aria-hidden="true">${d[0]}</span></div>`).join('');
+    const vazias = Array.from({ length: vaziosNoInicio }, () => '<div class="cal-dia vazia" aria-hidden="true"></div>').join('');
 
-    const cabecalho = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
-      .map((d, i) => `<div class="cal-dow" aria-hidden="true">${d}</div>`).join('');
-
-    const vazias = Array.from({ length: vaziosNoInicio }, () => '<div class="cal-dia vazia"></div>').join('');
-
-    const celulas = Array.from({ length: diasNoMes }, (_, i) => {
+    const celulas = Array.from({ length: total }, (_, i) => {
       const dia = i + 1;
       const gente = porDia.get(dia) ?? [];
-      const temFerias = gente.some(g => g.tipo === 'ferias');
-      const temFolga = gente.some(g => g.tipo === 'folga');
-      const temHorario = gente.some(g => g.tipo === 'horario');
       const classes = ['cal-dia'];
       if (gente.length) classes.push('ocupado');
-      if (temFerias) classes.push('tem-ferias');
-      if (temFolga) classes.push('tem-folga');
-      if (temHorario) classes.push('tem-horario');
-      if (ehMesAtual && dia === diaHoje) classes.push('hoje');
+      if (gente.some(g => g.tipo === 'ferias')) classes.push('tem-ferias');
+      if (gente.some(g => g.tipo === 'folga')) classes.push('tem-folga');
+      if (gente.some(g => g.tipo === 'horario')) classes.push('tem-horario');
+      if (ehMesAtual && dia === hoje.getDate()) classes.push('hoje');
 
-      const tipoRotulo: Record<string, string> = {
-        folga: 'Folga',
-        ferias: 'Férias',
-        horario: 'Horário'
-      };
-
-      // Exibir TODOS os agendamentos do dia diretamente com nome, tipo e observação (sem truncar nem ocultar)
       const nomes = gente.map(g => {
-        const nomeLabel = escapeHtml(nomeResumido(g.nome));
-        const rotulo = tipoRotulo[g.tipo] ?? g.tipo;
-        const obs = g.observacao ? ` · ${escapeHtml(g.observacao)}` : '';
-        const titleFull = `${escapeHtml(g.nome)} (${rotulo})${g.observacao ? ' — ' + escapeHtml(g.observacao) : ''}`;
-        return `<div class="cal-nome ${g.tipo}" title="${titleFull}">
-          <span class="cal-nome-texto">${nomeLabel} <span class="cal-nome-tipo">(${rotulo})</span></span>
-          ${obs ? `<span class="cal-nome-obs">${obs}</span>` : ''}
+        const rotulo = ROTULO_TIPO[g.tipo] ?? g.tipo;
+        return `<div class="cal-nome ${h(g.tipo)}" title="${h(`${g.nome} (${rotulo})${g.observacao ? ' — ' + g.observacao : ''}`)}">
+          <span class="cal-nome-texto">${h(nomeResumido(g.nome))} <span class="cal-nome-tipo">(${rotulo})</span></span>
+          ${g.observacao ? `<span class="cal-nome-obs"> · ${h(g.observacao)}</span>` : ''}
         </div>`;
       }).join('');
 
       const titulo = gente.length
-        ? `${dia}: ${gente.map(g => {
-            const t = g.tipo === 'ferias' ? 'férias' : g.tipo === 'horario' ? `horário${g.observacao ? ': ' + g.observacao : ''}` : `folga${g.observacao ? ': ' + g.observacao : ''}`;
-            return `${g.nome} (${t})`;
-          }).join(', ')}`
+        ? `${dia}: ${gente.map(g => `${g.nome} (${(ROTULO_TIPO[g.tipo] ?? g.tipo).toLowerCase()}${g.observacao ? ': ' + g.observacao : ''})`).join(', ')}`
         : String(dia);
-
+      // JSON escapado como atributo: o navegador desfaz as entidades no dataset.
       const dataInfo = gente.length
-        ? ` data-dia="${dia}" data-info='${JSON.stringify(gente).replace(/'/g, '&#39;')}' role="button" tabindex="0" aria-label="${escapeHtml(titulo)}" style="cursor:pointer"`
+        ? ` data-dia="${dia}" data-info="${h(JSON.stringify(gente))}" role="button" tabindex="0" aria-label="${h(titulo)}" style="cursor:pointer"`
         : '';
-      return `<div class="${classes.join(' ')}" title="${escapeHtml(titulo)}"${dataInfo}>
+      return `<div class="${classes.join(' ')}" title="${h(titulo)}"${dataInfo}>
         <span class="cal-num">${dia}</span>
         <div class="cal-nomes">${nomes}</div>
       </div>`;
     }).join('');
 
-    // O wrapper é o elemento medido pela container query do CSS: o que
-    // decide entre nomes e bolinhas é a largura do card, não a da
-    // janela — o card muda de largura conforme a grade da página.
     return `<div class="cal-wrap">
-        <div class="cal" role="grid" aria-label="Calendário de folgas e férias">
+        <div class="cal" role="grid" aria-label="Calendário de folgas e férias de ${MESES[mes]}">
           ${cabecalho}${vazias}${celulas}
         </div>
+        <p class="cal-dica-toque">Toque em um dia para ver os nomes.</p>
         <div class="cal-legenda">
           <span><span class="cal-ponto folga"></span> <strong>Folga</strong></span>
           <span><span class="cal-ponto ferias"></span> <strong>Férias</strong></span>
@@ -775,155 +718,231 @@ const anoAtual = now.getFullYear();
       </div>`;
   }
 
-  /** Os nomes não cabem dentro das células no celular, então vão abaixo. */
-  function montarListaFolgas(folgas: any[]) {
-    return `<ul class="cal-lista">` + folgas.map((f: any) => {
-      const ini = new Date(f.data_inicio + 'T00:00:00');
-      const fim = new Date(f.data_fim + 'T00:00:00');
-      const dias = Math.round((fim.getTime() - ini.getTime()) / 86400000) + 1;
-      const { badge, rotulo } = f.tipo === 'ferias'
-        ? { badge: 'badge-info', rotulo: '🏖️ Férias' }
-        : f.tipo === 'horario'
-          ? { badge: 'badge-horario', rotulo: '🕐 Horário' }
-          : { badge: 'badge-warning', rotulo: '📋 Folga' };
-      const obsTexto = f.tipo === 'horario' && f.observacao
-        ? ` · <em>${escapeHtml(f.observacao)}</em>` : '';
-      return `<li class="cal-lista-item">
-        <span class="cal-ponto ${f.tipo}"></span>
-        <span class="cal-lista-nome">${escapeHtml(f.funcionarios?.nome ?? '—')}</span>
-        <span class="cal-lista-datas">
-          ${formatDate(f.data_inicio)} → ${formatDate(f.data_fim)} · ${dias} dia${dias > 1 ? 's' : ''}${obsTexto}
-        </span>
-        <span class="badge ${badge}">${rotulo}</span>
-      </li>`;
-    }).join('') + '</ul>';
-  }
-
-  function formatDate(d: string) {
-    const [y, m, day] = d.split('-');
-    return `${day}/${m}/${y}`;
-  }
-
-  document.querySelectorAll('.filter-tipo').forEach(btn => {
+  document.querySelectorAll<HTMLElement>('.filter-tipo').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.filter-tipo').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll<HTMLElement>('.filter-tipo').forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
       btn.classList.add('active');
-      folgaFilter = (btn as HTMLElement).dataset.tipo ?? '';
+      btn.setAttribute('aria-pressed', 'true');
+      folgaFilter = btn.dataset.tipo ?? '';
       loadFolgas();
     });
   });
 
-  // ===== VENDAS =====
+  // ===== ESCALA DA SEMANA =====
+  let segunda = getMonday(new Date());
+
+  async function loadEscalaSemana() {
+    const section = document.getElementById('escala-semana-section') as HTMLElement;
+    const body = document.getElementById('escala-semana-body')!;
+    const dias = getWeekDays(segunda);
+    document.getElementById('semana-label')!.textContent = formatWeekRangeLabel(dias);
+
+    const { data, error } = await supabase
+      .from('publico_escala').select('*')
+      .gte('data', dias[0].iso).lte('data', dias[6].iso)
+      .order('nome');
+
+    if (error) { section.hidden = true; return; }
+    section.hidden = false;
+
+    const turnos = (data ?? []) as EscalaPublica[];
+    if (turnos.length === 0) {
+      body.innerHTML = '<div class="empty"><div class="empty-icon" aria-hidden="true">🗓️</div>Nenhuma escala publicada para esta semana</div>';
+      return;
+    }
+
+    const pessoas = new Map<string, { nome: string; cargo: string | null; dias: Map<string, EscalaPublica> }>();
+    for (const t of turnos) {
+      if (!pessoas.has(t.funcionario_id)) pessoas.set(t.funcionario_id, { nome: t.nome, cargo: t.cargo, dias: new Map() });
+      pessoas.get(t.funcionario_id)!.dias.set(t.data, t);
+    }
+
+    const cab = dias.map(d =>
+      `<th scope="col" class="${d.isToday ? 'hoje' : ''}">${d.dowShort}<br><span style="font-weight:400">${String(d.dayNum).padStart(2, '0')}</span></th>`).join('');
+    const linhas = [...pessoas.values()].map(p => `<tr>
+      <th scope="row" style="font-weight:600">${h(nomeResumido(p.nome))}${p.cargo ? `<div style="font-size:.7rem;font-weight:400;color:var(--text-muted)">${h(p.cargo)}</div>` : ''}</th>
+      ${dias.map(d => {
+        const t = p.dias.get(d.iso);
+        const cls = d.isToday ? 'hoje' : '';
+        if (!t) return `<td class="${cls}"><span class="sr-only">sem escala</span><span aria-hidden="true" style="color:var(--text-subtle)">—</span></td>`;
+        if (t.eh_folga) return `<td class="${cls}"><span class="turno-chip folga">${h(t.turno)}</span></td>`;
+        const cor = /^#[0-9a-f]{3,8}$/i.test(t.cor) ? t.cor : 'var(--accent)';
+        return `<td class="${cls}"><span class="turno-chip" style="background:${cor}">${h(t.turno)}</span>
+          <span class="turno-hora">${formatTimeShort(t.hora_inicio)}–${formatTimeShort(t.hora_fim)}</span></td>`;
+      }).join('')}
+    </tr>`).join('');
+
+    body.innerHTML = `<div class="escala-semana"><table>
+      <caption class="sr-only">Escala de ${formatWeekRangeLabel(dias)}</caption>
+      <thead><tr><th scope="col">Colaborador</th>${cab}</tr></thead>
+      <tbody>${linhas}</tbody>
+    </table></div>`;
+  }
+
+  const mudarSemana = (dias: number) => {
+    segunda = new Date(segunda.getFullYear(), segunda.getMonth(), segunda.getDate() + dias);
+    loadEscalaSemana();
+  };
+  document.getElementById('semana-ant')?.addEventListener('click', () => mudarSemana(-7));
+  document.getElementById('semana-prox')?.addEventListener('click', () => mudarSemana(7));
+  document.getElementById('semana-hoje')?.addEventListener('click', () => { segunda = getMonday(new Date()); loadEscalaSemana(); });
+
+  // ===== VENDAS POR FUNCIONÁRIO =====
   async function loadVendas() {
     const mes = getMes(); const ano = getAno();
     document.getElementById('vendas-periodo')!.textContent = `${MESES[mes]} ${ano}`;
-    const { data } = await supabase
-      .from('vendas_funcionario')
-      .select('valor, funcionarios(nome)')
-      .eq('mes', mes).eq('ano', ano)
-      .gt('valor', 0)
+    const body = document.getElementById('vendas-body')!;
+    const { data, error } = await supabase
+      .from('vendas_funcionario').select('valor, funcionarios(nome)')
+      .eq('mes', mes).eq('ano', ano).gt('valor', 0)
       .order('valor', { ascending: false });
 
-    const body = document.getElementById('vendas-body')!;
+    if (error) { body.innerHTML = blocoErro('Erro ao carregar vendas', error); return; }
     if (!data || data.length === 0) {
-      body.innerHTML = '<div class="empty"><div class="empty-icon">💰</div>Nenhuma venda lançada</div>';
+      body.innerHTML = '<div class="empty"><div class="empty-icon" aria-hidden="true">💰</div>Nenhuma venda lançada</div>';
       return;
     }
     const maxVal = Math.max(...data.map((v: any) => Number(v.valor)));
     const totalVendas = data.reduce((s: number, v: any) => s + Number(v.valor ?? 0), 0);
+    const colors = ['var(--accent)', 'var(--slate-600)', '#7c3aed', '#dc2626', '#d97706'];
 
-    const barrasHtml = data.map((v: any, i: number) => {
-      const pct = maxVal > 0 ? Math.round((v.valor / maxVal) * 100) : 0;
-      const colors = ['var(--accent)','var(--slate-700)','#7c3aed','#dc2626','#d97706'];
-      const color = colors[i % colors.length];
+    const barras = data.map((v: any, i: number) => {
+      const pct = maxVal > 0 ? Math.round((Number(v.valor) / maxVal) * 100) : 0;
+      const nome = (v.funcionarios as any)?.nome ?? '—';
       return `<div style="margin-bottom:.75rem">
-        <div style="display:flex;justify-content:space-between;margin-bottom:.3rem">
-          <span style="font-weight:500">${escapeHtml((v.funcionarios as any)?.nome ?? '—')}</span>
-          <span style="font-weight:600">R$ ${Number(v.valor).toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
+        <div style="display:flex;justify-content:space-between;margin-bottom:.3rem;gap:.5rem">
+          <span style="font-weight:500">${h(nome)}</span>
+          <span style="font-weight:600">${brl(v.valor)}</span>
         </div>
-        <div class="progress">
-          <div class="progress-bar" style="width:${pct}%;background:${color}"></div>
-        </div>
+        <div class="progress" aria-hidden="true"><div class="progress-bar" style="width:${pct}%;background:${colors[i % colors.length]}"></div></div>
       </div>`;
     }).join('');
 
     const totalHtml = data.length > 1 ? `<div style="margin-top:.25rem;padding-top:.65rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:.85rem">
       <span style="font-weight:600;color:var(--text-muted)">Total</span>
-      <span style="font-weight:700">R$ ${totalVendas.toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
+      <span style="font-weight:700">${brl(totalVendas)}</span>
     </div>` : '';
 
-    body.innerHTML = barrasHtml + totalHtml;
+    body.innerHTML = barras + totalHtml;
+  }
+
+  // ===== RANKING OPERACIONAL =====
+  async function loadRanking() {
+    const mes = getMes(); const ano = getAno();
+    document.getElementById('ranking-periodo')!.textContent = `${MESES[mes]} ${ano}`;
+    const body = document.getElementById('ranking-body')!;
+
+    const [desemp, conf] = await Promise.all([
+      supabase.from('desempenho_mensal').select('*').eq('mes', mes).eq('ano', ano),
+      supabase.from('configuracoes').select('valor').eq('chave', 'ranking_pesos').maybeSingle(),
+    ]);
+    if (desemp.error) { body.innerHTML = blocoErro('Erro ao carregar ranking', desemp.error); return; }
+
+    const pesos = normalizarPesos(conf.data?.valor as any);
+    const ranked = calcularRanking(desemp.data ?? [], pesos);
+    const formula = `<div class="ranking-formula"><strong>Como a pontuação é calculada:</strong> ${h(descreverFormula(pesos))}.</div>`;
+
+    if (ranked.length === 0) {
+      body.innerHTML = formula + '<div class="empty"><div class="empty-icon" aria-hidden="true">🏆</div>Nenhum indicador lançado no período</div>';
+      return;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    body.innerHTML = formula + `<ol class="ranking-list" style="list-style:none">${ranked.map((r, idx) => {
+      const topClass = idx < 3 ? `top-${idx + 1}` : '';
+      const detalhe = [
+        pesos.meta > 0 ? `meta ${r.pontos.meta}` : '',
+        pesos.atendimento > 0 ? `atend. ${r.pontos.atendimento}` : '',
+        pesos.reaisPorPonto > 0 ? `vendas ${r.pontos.venda}` : '',
+      ].filter(Boolean).join(' + ');
+      return `<li class="ranking-item ${topClass}">
+        <div class="ranking-pos"><span aria-hidden="true">${medals[idx] ?? ''}</span>${idx >= 3 ? `${idx + 1}º` : `<span class="sr-only">${idx + 1}º</span>`}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:650;font-size:.9rem">${h(r.nome)}</div>
+          <div style="font-size:.75rem;color:var(--text-muted)">
+            ${r.cargo ? `${h(r.cargo)} · ` : ''}Meta: <strong>${r.pct}%</strong>
+            ${r.atendimentos > 0 ? ` · <strong>${r.atendimentos}</strong> atend.` : ''}
+            ${r.ticket > 0 ? ` · Ticket ${brl(r.ticket)}` : ''}
+          </div>
+        </div>
+        <div>
+          <div class="ranking-score">${r.pontos.total} pts</div>
+          <div class="ranking-detalhe">${detalhe}</div>
+        </div>
+      </li>`;
+    }).join('')}</ol>`;
   }
 
   // ===== TOP PRODUTOS =====
   let allProdutos: any[] = [];
+  let erroProdutos: any = null;
   async function loadProdutos() {
-    const { data } = await supabase
-      .from('produtos_top')
-      .select('*')
+    const { data, error } = await supabase
+      .from('produtos_top').select('*')
       .order('quantidade', { ascending: false, nullsFirst: false });
+    erroProdutos = error;
     allProdutos = data ?? [];
     renderProdutos();
   }
 
   function renderProdutos() {
+    const body = document.getElementById('produtos-body')!;
+    if (erroProdutos) { body.innerHTML = blocoErro('Erro ao carregar produtos', erroProdutos); return; }
     const q = (document.getElementById('busca-prod') as HTMLInputElement).value.toLowerCase().trim();
     const mesFilter = (document.getElementById('prod-mes') as HTMLSelectElement).value;
     let filtered = allProdutos;
     if (q) filtered = filtered.filter(p => p.nome?.toLowerCase().includes(q) || p.substancia?.toLowerCase().includes(q));
     if (mesFilter) filtered = filtered.filter(p => String(p.mes) === mesFilter);
 
-    const body = document.getElementById('produtos-body')!;
     if (filtered.length === 0) {
-      body.innerHTML = '<div class="empty"><div class="empty-icon">💊</div>Nenhum produto encontrado</div>';
+      body.innerHTML = '<div class="empty"><div class="empty-icon" aria-hidden="true">💊</div>Nenhum produto encontrado</div>';
       return;
     }
 
+    // Nome, substância e categoria vêm de planilha importada: sempre escapar.
     body.innerHTML = `<div class="table-wrap"><table class="table-cards">
-      <thead><tr><th>#</th><th>Nome</th><th>Substância</th><th>Categoria</th><th>Quantidade</th><th>Período</th></tr></thead>
+      <thead><tr><th scope="col">#</th><th scope="col">Nome</th><th scope="col">Substância</th><th scope="col">Categoria</th><th scope="col">Quantidade</th><th scope="col">Período</th></tr></thead>
       <tbody>
         ${filtered.slice(0, 50).map((p, i) => `
           <tr>
-            <td data-label="Posição"><strong>#${i+1}</strong></td>
-            <td data-label="Nome"><strong>${p.nome}</strong></td>
-            <td data-label="Substância">${p.substancia ?? '—'}</td>
-            <td data-label="Categoria">${p.categoria ? `<span class="badge badge-info">${p.categoria}</span>` : '—'}</td>
-            <td data-label="Quantidade">${p.quantidade ?? '—'}</td>
-            <td data-label="Período">${p.mes ? `${MESES_SHORT[p.mes]}/${p.ano}` : '—'}</td>
-          </tr>
-        `).join('')}
+            <td data-label="Posição"><strong>#${i + 1}</strong></td>
+            <td data-label="Nome"><strong>${h(p.nome)}</strong></td>
+            <td data-label="Substância">${p.substancia ? h(p.substancia) : '—'}</td>
+            <td data-label="Categoria">${p.categoria ? `<span class="badge badge-info">${h(p.categoria)}</span>` : '—'}</td>
+            <td data-label="Quantidade">${p.quantidade != null ? numero(p.quantidade) : '—'}</td>
+            <td data-label="Período">${p.mes ? `${MESES_CURTO[p.mes]}/${p.ano ?? ''}` : '—'}</td>
+          </tr>`).join('')}
       </tbody>
     </table></div>`;
   }
 
-  // ===== ESCALAS =====
+  let searchTimer: ReturnType<typeof setTimeout>;
+  document.getElementById('busca-prod')?.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderProdutos, 200);
+  });
+  document.getElementById('prod-mes')?.addEventListener('change', renderProdutos);
+
+  // ===== ESCALAS (descrição das escalas praticadas) =====
   async function loadEscalas() {
     const section = document.getElementById('escalas-section') as HTMLElement;
     const body = document.getElementById('escalas-body')!;
+    const { data, error } = await supabase.from('escalas').select('*').eq('ativo', true).order('nome');
+    if (error || !data || data.length === 0) { section.hidden = true; return; }
 
-    const { data, error } = await supabase
-      .from('escalas')
-      .select('*')
-      .eq('ativo', true)
-      .order('nome');
-
-    if (error || !data || data.length === 0) {
-      section.hidden = true;
-      return;
-    }
-
-    const DIAS_NOME = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-    const ORDEM = [1,2,3,4,5,6,0];
-
+    const DIAS_NOME = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const ORDEM = [1, 2, 3, 4, 5, 6, 0];
     section.hidden = false;
     body.innerHTML = `<div class="escala-list">${data.map((e: any) => {
       const set = new Set<number>(e.dias_semana ?? []);
       const diasHtml = ORDEM.map(d =>
-        `<span class="dia-tag ${set.has(d) ? 'ativo' : 'inativo'}">${DIAS_NOME[d]}</span>`
-      ).join('');
+        `<span class="dia-tag ${set.has(d) ? 'ativo' : 'inativo'}" title="${DIAS_NOME[d]}: ${set.has(d) ? 'trabalha' : 'não trabalha'}">${DIAS_NOME[d]}</span>`).join('');
       return `<div class="escala-card">
         <div class="escala-info">
-          <div class="escala-nome">${escapeHtml(e.nome)}</div>
+          <div class="escala-nome">${h(e.nome)}</div>
           ${e.descricao ? `<div class="escala-desc aviso-md">${renderMd(e.descricao)}</div>` : ''}
           <div class="dia-tags">${diasHtml}</div>
         </div>
@@ -934,8 +953,7 @@ const anoAtual = now.getFullYear();
   // ===== AVISOS =====
   async function loadAvisos() {
     const { data, error } = await supabase
-      .from('avisos_com_status')
-      .select('*')
+      .from('avisos_com_status').select('*')
       .order('fixado', { ascending: false })
       .order('created_at', { ascending: false });
 
@@ -946,7 +964,7 @@ const anoAtual = now.getFullYear();
 
     if (error) {
       section.hidden = false;
-      lista.innerHTML = `<div class="alert alert-danger">Não foi possível carregar os avisos: ${escapeHtml(error.message)}</div>`;
+      lista.innerHTML = blocoErro('Não foi possível carregar os avisos', error);
       histBody.innerHTML = '';
       histCount.textContent = '';
       return;
@@ -956,8 +974,6 @@ const anoAtual = now.getFullYear();
     const ativos = todos.filter((a: any) => a.ativo);
     const expirados = todos.filter((a: any) => !a.ativo);
 
-    // Sem avisos ativos a seção some por completo, em vez de ocupar
-    // espaço no alto da tela com um card vazio.
     section.hidden = ativos.length === 0;
     lista.innerHTML = ativos.map((a: any) => {
       const t = TIPOS_AVISO[a.tipo] ?? TIPOS_AVISO.info;
@@ -965,164 +981,95 @@ const anoAtual = now.getFullYear();
         <div class="aviso-icone" aria-hidden="true">${t.icone}</div>
         <div class="aviso-corpo">
           <div class="aviso-topo">
-            <h3 class="aviso-titulo">${a.fixado ? '<span class="aviso-pin" title="Fixado">📌</span>' : ''}${escapeHtml(a.titulo)}</h3>
+            <h3 class="aviso-titulo">${a.fixado ? '<span class="aviso-pin" title="Fixado" aria-label="Fixado">📌</span>' : ''}${h(a.titulo)}</h3>
             <span class="aviso-tipo">${t.rotulo}</span>
           </div>
           <div class="aviso-msg aviso-md">${renderMd(a.mensagem)}</div>
           <div class="aviso-rodape">
-            <span>${formatarData(String(a.created_at).slice(0, 10))}</span>
+            <span>${formatarData(a.created_at)}</span>
             ${a.data_expiracao ? `<span>· vale até ${formatarData(a.data_expiracao)}</span>` : ''}
           </div>
         </div>
       </article>`;
     }).join('');
 
-    histCount.textContent = expirados.length === 0
-      ? 'nenhum'
-      : `${expirados.length} aviso${expirados.length > 1 ? 's' : ''}`;
-
+    histCount.textContent = expirados.length === 0 ? 'nenhum' : `${expirados.length} aviso${expirados.length > 1 ? 's' : ''}`;
     histBody.innerHTML = expirados.length === 0
-      ? '<div class="empty"><div class="empty-icon">🗂️</div>Nenhum aviso arquivado ainda</div>'
+      ? '<div class="empty"><div class="empty-icon" aria-hidden="true">🗂️</div>Nenhum aviso arquivado ainda</div>'
       : `<ol class="hist-lista">` + expirados.map((a: any) => {
           const t = TIPOS_AVISO[a.tipo] ?? TIPOS_AVISO.info;
           return `<li class="hist-item">
             <div class="hist-item-topo">
-              <span class="hist-item-titulo">${escapeHtml(a.titulo)}</span>
+              <span class="hist-item-titulo">${h(a.titulo)}</span>
               <span class="badge badge-neutral">${t.rotulo}</span>
             </div>
             <div class="hist-item-msg aviso-md">${renderMd(a.mensagem)}</div>
             <div class="hist-item-data">
-              Publicado em ${formatarData(String(a.created_at).slice(0, 10))}
+              Publicado em ${formatarData(a.created_at)}
               ${a.data_expiracao ? ` · encerrado em ${formatarData(a.data_expiracao)}` : ''}
             </div>
           </li>`;
         }).join('') + '</ol>';
   }
 
-  let searchTimer: ReturnType<typeof setTimeout>;
-  document.getElementById('busca-prod')?.addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(renderProdutos, 200);
-  });
-  document.getElementById('prod-mes')?.addEventListener('change', renderProdutos);
-
   // ===== REUNIÕES =====
   async function loadReunioes() {
     const section = document.getElementById('reunioes-section')!;
     const body = document.getElementById('reunioes-body')!;
-
     const { data, error } = await supabase
-      .from('reunioes')
-      .select('*, reunioes_topicos(texto, ordem)')
-      .order('data', { ascending: false })
-      .limit(10);
+      .from('reunioes').select('*, reunioes_topicos(texto, ordem)')
+      .order('data', { ascending: false }).limit(10);
 
     if (error) {
-      body.innerHTML = `<div class="alert alert-danger">Erro: ${escapeHtml(error.message)}</div>`;
+      body.innerHTML = blocoErro('Erro ao carregar reuniões', error);
       section.hidden = false;
       return;
     }
-    if (!data || data.length === 0) {
-      section.hidden = true;
-      return;
-    }
+    if (!data || data.length === 0) { section.hidden = true; return; }
     section.hidden = false;
 
     body.innerHTML = data.map((r: any) => {
-      const topicos = (r.reunioes_topicos ?? []).sort((a: any, b: any) => a.ordem - b.ordem);
-      const dataFmt = (() => { const [y,m,d] = r.data.split('-'); return `${d}/${m}/${y}`; })();
+      const topicos = [...(r.reunioes_topicos ?? [])].sort((a: any, b: any) => a.ordem - b.ordem);
       const topicosHtml = topicos.length
-        ? `<div class="reuniao-topicos-label">Tópicos de Pauta</div><ol class="reuniao-topicos">${topicos.map((t: any) => `<li>${escapeHtml(t.texto)}</li>`).join('')}</ol>`
+        ? `<div class="reuniao-topicos-label">Tópicos de Pauta</div><ol class="reuniao-topicos">${topicos.map((t: any) => `<li>${h(t.texto)}</li>`).join('')}</ol>`
         : '';
-      const descHtml = r.descricao
-        ? `<div class="reuniao-desc">${escapeHtml(r.descricao).replace(/\n/g, '<br>')}</div>`
-        : '';
+      const descHtml = r.descricao ? `<div class="reuniao-desc">${h(r.descricao)}</div>` : '';
       const temConteudo = r.descricao || topicos.length > 0;
       return `<details class="reuniao-card">
         <summary class="reuniao-summary">
-          <span class="reuniao-titulo">${escapeHtml(r.titulo)}</span>
-          <span class="reuniao-data">${dataFmt}${temConteudo ? ' <span class="reuniao-chevron">▾</span>' : ''}</span>
+          <span class="reuniao-titulo">${h(r.titulo)}</span>
+          <span class="reuniao-data">${formatarData(r.data)}${temConteudo ? ' <span class="reuniao-chevron" aria-hidden="true">▾</span>' : ''}</span>
         </summary>
         ${temConteudo ? `<div class="reuniao-corpo">${descHtml}${topicosHtml}</div>` : ''}
       </details>`;
     }).join('');
   }
 
-  // ===== PAINEL DE DESEMPENHO & RANKING OPERACIONAL (ITEM 3.D) =====
-  async function loadOperationalRanking() {
-    const mes = getMes(); const ano = getAno();
-    document.getElementById('ranking-periodo')!.textContent = `${MESES[mes]} ${ano}`;
-    const body = document.getElementById('ranking-body')!;
-
-    const { data, error } = await supabase
-      .from('desempenho_mensal')
-      .select('*')
-      .eq('mes', mes)
-      .eq('ano', ano);
-
-    if (error || !data || data.length === 0) {
-      body.innerHTML = '<div class="empty"><div class="empty-icon">🏆</div>Sem dados de desempenho no período</div>';
-      return;
-    }
-
-    // Pontuação Operacional Colaborativa:
-    // Combina % da meta (peso principal) + bônus por volume de atendimentos + vendas realizadas
-    const ranked = data
-      .filter((d: any) => Number(d.valor_realizado) > 0 || Number(d.valor_meta) > 0)
-      .map((d: any) => {
-        const pct = Number(d.percentual ?? 0);
-        const atend = Number(d.num_atendimentos ?? 0);
-        const ticket = Number(d.ticket_medio ?? 0);
-        const score = Math.round(pct * 10 + atend * 1.5 + (Number(d.valor_realizado ?? 0) / 500));
-        return { ...d, pct, atend, ticket, score };
-      })
-      .sort((a: any, b: any) => b.score - a.score);
-
-    if (ranked.length === 0) {
-      body.innerHTML = '<div class="empty"><div class="empty-icon">🏆</div>Nenhum indicador operacional lançado</div>';
-      return;
-    }
-
-    const medals = ['🥇', '🥈', '🥉'];
-    body.innerHTML = `<div class="ranking-list">${ranked.map((r: any, idx: number) => {
-      const topClass = idx === 0 ? 'top-1' : idx === 1 ? 'top-2' : idx === 2 ? 'top-3' : '';
-      const posLabel = medals[idx] ?? `${idx + 1}º`;
-      return `<div class="ranking-item ${topClass}">
-        <div class="ranking-pos">${posLabel}</div>
-        <div style="flex:1;min-width:0">
-          <div style="font-weight:650;font-size:.9rem">${escapeHtml(r.nome ?? '—')}</div>
-          <div style="font-size:.75rem;color:var(--text-muted)">
-            ${r.cargo ? `${escapeHtml(r.cargo)} · ` : ''}
-            Meta: <strong>${r.pct}%</strong>
-            ${r.atend > 0 ? ` · <strong>${r.atend}</strong> atend.` : ''}
-            ${r.ticket > 0 ? ` · Ticket R$ ${r.ticket.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : ''}
-          </div>
-        </div>
-        <div>
-          <div class="ranking-score">${r.score} pts</div>
-          <div style="font-size:.68rem;color:var(--text-muted);text-align:right">Score Op.</div>
-        </div>
-      </div>`;
-    }).join('')}</div>`;
+  // ===== CARGA =====
+  function carregarPeriodo() {
+    loadStats(); loadFolgas(); loadEntregas(); loadAniversarios();
+    if (logado) { loadMetas(); loadVendas(); loadRanking(); }
   }
 
-  // ===== LOAD ALL =====
-  function loadAll() {
-    loadAvisos(); loadStats(); loadMetas(); loadAniversarios(); loadFolgas(); loadVendas(); loadOperationalRanking(); loadProdutos(); loadEscalas(); loadEntregas(); loadReunioes();
+  async function iniciar() {
+    logado = !!(await obterSessao());
+    document.querySelectorAll<HTMLElement>('[data-requer-login]').forEach(el => { el.hidden = !logado; });
+    document.querySelectorAll<HTMLElement>('[data-so-publico]').forEach(el => { el.hidden = logado; });
+    document.getElementById('faixa-login')!.hidden = logado;
+    document.getElementById('admin-link-texto')!.textContent = logado ? 'Admin' : 'Entrar';
+
+    carregarPeriodo();
+    loadAvisos(); loadProdutos(); loadEscalas(); loadReunioes(); loadEscalaSemana();
   }
 
-  selMes.addEventListener('change', () => {
-    loadStats(); loadMetas(); loadFolgas(); loadVendas(); loadOperationalRanking(); loadAniversarios(); loadEntregas();
-  });
-  selAno.addEventListener('change', () => { loadStats(); loadMetas(); loadFolgas(); loadVendas(); loadOperationalRanking(); loadEntregas(); });
-
-  loadAll();
+  selMes.addEventListener('change', carregarPeriodo);
+  selAno.addEventListener('change', carregarPeriodo);
+  iniciar();
 
   // ===== EXPORTAR PDF =====
   window.addEventListener('beforeprint', () => {
-    const mes = getMes(); const ano = getAno();
     const el = document.getElementById('print-periodo-label');
-    if (el) el.textContent = `${MESES[mes]} / ${ano} · emitido em ${new Date().toLocaleDateString('pt-BR')}`;
+    if (el) el.textContent = `${MESES[getMes()]} / ${getAno()} · emitido em ${new Date().toLocaleDateString('pt-BR')}`;
   });
   document.getElementById('btn-export-pdf')?.addEventListener('click', () => window.print());
 
@@ -1130,61 +1077,55 @@ const anoAtual = now.getFullYear();
   const modalDia = document.getElementById('modal-dia')!;
   const modalTitulo = document.getElementById('modal-dia-titulo')!;
   const modalBody = document.getElementById('modal-dia-body')!;
+  let focoAnterior: HTMLElement | null = null;
 
-  function abrirModalDia(dia: number, gente: { nome: string; tipo: string; observacao?: string }[], mesAtual: number, anoAtual: number) {
-    const data = new Date(anoAtual, mesAtual - 1, dia);
-    const opts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' };
-    modalTitulo.textContent = data.toLocaleDateString('pt-BR', opts).replace(/^\w/, c => c.toUpperCase());
+  function abrirModalDia(dia: number, gente: PessoaDia[]) {
+    const data = new Date(getAno(), getMes() - 1, dia);
+    modalTitulo.textContent = data.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+      .replace(/^\w/, c => c.toUpperCase());
+    const emoji: Record<string, string> = { folga: '📋', ferias: '🏖️', horario: '🕐' };
 
-    const rotuloMap: Record<string, string> = { folga: 'Folga', ferias: 'Férias', horario: 'Horário' };
-    const emojiMap: Record<string, string> = { folga: '📋', ferias: '🏖️', horario: '🕐' };
-
-    modalBody.innerHTML = gente.map(g => {
-      const badge = escapeHtml(rotuloMap[g.tipo] ?? g.tipo);
-      const obs = g.tipo === 'horario' && g.observacao ? `<div class="modal-item-obs">${escapeHtml(g.observacao)}</div>` : '';
-      return `<div class="modal-item">
+    modalBody.innerHTML = gente.map(g => `<div class="modal-item">
         <div style="flex:1;min-width:0">
-          <div class="modal-item-nome">${escapeHtml(g.nome)}</div>
-          ${obs}
+          <div class="modal-item-nome">${h(g.nome)}</div>
+          ${g.observacao ? `<div class="modal-item-obs">${h(g.observacao)}</div>` : ''}
         </div>
-        <span class="modal-item-badge ${g.tipo}">${emojiMap[g.tipo] ?? ''} ${badge}</span>
-      </div>`;
-    }).join('');
+        <span class="modal-item-badge ${h(g.tipo)}"><span aria-hidden="true">${emoji[g.tipo] ?? ''}</span> ${h(ROTULO_TIPO[g.tipo] ?? g.tipo)}</span>
+      </div>`).join('');
 
+    focoAnterior = document.activeElement as HTMLElement | null;
+    modalDia.hidden = false;
     modalDia.classList.add('aberto');
     document.body.style.overflow = 'hidden';
+    document.getElementById('modal-dia-fechar')!.focus();
   }
 
   function fecharModalDia() {
+    if (modalDia.hidden) return;
     modalDia.classList.remove('aberto');
+    modalDia.hidden = true;
     document.body.style.overflow = '';
+    focoAnterior?.focus();
   }
 
   document.getElementById('modal-dia-fechar')?.addEventListener('click', fecharModalDia);
-  modalDia.addEventListener('click', (e) => { if (e.target === modalDia) fecharModalDia(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharModalDia(); });
+  modalDia.addEventListener('click', e => { if (e.target === modalDia) fecharModalDia(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharModalDia(); });
 
-  // Delegação — funciona para células geradas dinamicamente
-  document.getElementById('folgas-body')?.addEventListener('click', (e) => {
-    const cel = (e.target as Element).closest('[data-dia]') as HTMLElement | null;
-    if (!cel) return;
-    const dia = parseInt(cel.dataset.dia!);
-    const gente = JSON.parse(cel.dataset.info!);
-    abrirModalDia(dia, gente, getMes(), getAno());
+  const folgasBody = document.getElementById('folgas-body')!;
+  const abrirDaCelula = (alvo: EventTarget | null) => {
+    const cel = (alvo as Element | null)?.closest<HTMLElement>('[data-dia]');
+    if (!cel) return false;
+    abrirModalDia(parseInt(cel.dataset.dia!), JSON.parse(cel.dataset.info!));
+    return true;
+  };
+  folgasBody.addEventListener('click', e => { abrirDaCelula(e.target); });
+  folgasBody.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && abrirDaCelula(e.target)) e.preventDefault();
   });
-  document.getElementById('folgas-body')?.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const cel = (e.target as Element).closest('[data-dia]') as HTMLElement | null;
-    if (!cel) return;
-    e.preventDefault();
-    const dia = parseInt(cel.dataset.dia!);
-    const gente = JSON.parse(cel.dataset.info!);
-    abrirModalDia(dia, gente, getMes(), getAno());
-  });
-
 </script>
 
-<style>
+<style is:global>
   /* ---------- Barra superior ---------- */
   .top-bar {
     background: linear-gradient(135deg, var(--slate-900) 0%, #1e1b4b 100%);
@@ -1273,6 +1214,15 @@ const anoAtual = now.getFullYear();
   .dashboard { max-width: 1180px; margin: 0 auto; padding: var(--sp-5) var(--sp-4); }
   .section { margin-bottom: var(--sp-5); }
 
+  .coluna-direita { display: flex; flex-direction: column; gap: var(--sp-5); }
+  /* Sem login o card de metas some: escalas e aniversários dividem a linha. */
+  .grid-2:has(> [data-requer-login][hidden]) > .coluna-direita {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    align-items: start;
+  }
+
   .filter-tipo.active {
     background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
     color: #fff;
@@ -1313,8 +1263,8 @@ const anoAtual = now.getFullYear();
 
   @media (max-width: 640px) {
     .brand-sub { display: none; }
-    .admin-link span { display: none; }
-    .export-btn span { display: none; }
+    .admin-link .btn-texto { display: none; }
+    .export-btn .btn-texto { display: none; }
     .prod-filtros { width: 100%; }
     .prod-filtros #busca-prod,
     .prod-filtros #prod-mes { width: 100%; }
@@ -1459,11 +1409,11 @@ const anoAtual = now.getFullYear();
 </style>
 
 <!-- Modal detalhe do dia -->
-<div id="modal-dia" role="dialog" aria-modal="true" aria-labelledby="modal-dia-titulo">
+<div id="modal-dia" role="dialog" aria-modal="true" aria-labelledby="modal-dia-titulo" hidden>
   <div id="modal-dia-inner">
     <div id="modal-dia-header">
       <span id="modal-dia-titulo"></span>
-      <button id="modal-dia-fechar" aria-label="Fechar">✕</button>
+      <button type="button" id="modal-dia-fechar" aria-label="Fechar">✕</button>
     </div>
     <div id="modal-dia-body"></div>
   </div>

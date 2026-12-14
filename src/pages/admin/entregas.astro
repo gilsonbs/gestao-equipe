@@ -1,9 +1,6 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 const MESES_LIST = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-const now = new Date();
-const mesAtual = now.getMonth() + 1;
-const anoAtual = now.getFullYear();
 ---
 <AdminLayout title="Entregas" active="entregas">
 
@@ -42,13 +39,13 @@ const anoAtual = now.getFullYear();
           <label class="form-label" for="ent-mes">Mês *</label>
           <select class="form-control" id="ent-mes">
             {MESES_LIST.map((m, i) => (
-              <option value={i + 1} selected={i + 1 === mesAtual}>{m}</option>
+              <option value={i + 1}>{m}</option>
             ))}
           </select>
         </div>
         <div class="form-group">
           <label class="form-label" for="ent-ano">Ano *</label>
-          <input class="form-control" type="number" id="ent-ano" min="2020" max="2100" value={anoAtual} />
+          <input class="form-control" type="number" id="ent-ano" min="2020" max="2100" />
         </div>
         <div class="form-group" style="margin-bottom:0">
           <label class="form-label" for="ent-qtd">Quantidade de Entregas *</label>
@@ -66,15 +63,14 @@ const anoAtual = now.getFullYear();
 </AdminLayout>
 
 <script>
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase } from '../../lib/supabase';
 
   const MESES = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   let editingId: string | null = null;
 
-  function escapeHtml(s: string) {
-    return String(s ?? '').replace(/[&<>"']/g, c =>
-      ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]!));
-  }
 
   async function load() {
     const { data, error } = await supabase
@@ -97,8 +93,8 @@ const anoAtual = now.getFullYear();
         <td data-label="Período"><strong>${MESES[e.mes]} ${e.ano}</strong></td>
         <td data-label="Quantidade"><strong>${Number(e.quantidade).toLocaleString('pt-BR')}</strong> entregas</td>
         <td data-label="Ações" class="cell-actions">
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="editEntrega('${e.id}')" aria-label="Editar">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon" onclick="deleteEntrega('${e.id}')" aria-label="Excluir">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-acao="editEntrega" data-id="${escapeHtml(e.id)}" aria-label="Editar">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteEntrega" data-id="${escapeHtml(e.id)}" aria-label="Excluir">🗑️</button>
         </td>
       </tr>
     `).join('');
@@ -133,16 +129,16 @@ const anoAtual = now.getFullYear();
     editingId = null;
   }
 
-  (window as any).editEntrega = async (id: string) => {
+  const editEntrega = async (id: string) => {
     const { data, error } = await supabase.from('entregas').select('*').eq('id', id).single();
-    if (error || !data) { alert('Erro ao carregar.'); return; }
+    if (error || !data) { toast('Erro ao carregar.', 'erro'); return; }
     openModal(data);
   };
 
-  (window as any).deleteEntrega = async (id: string) => {
+  const deleteEntrega = async (id: string) => {
     if (!confirm('Excluir este registro?')) return;
     const { error } = await supabase.from('entregas').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir: ' + textoErro(error), 'erro'); return; }
     load();
   };
 
@@ -179,4 +175,9 @@ const anoAtual = now.getFullYear();
   });
 
   load();
+
+  registrarAcoes({
+    deleteEntrega: el => deleteEntrega(el.dataset.id!),
+    editEntrega: el => editEntrega(el.dataset.id!),
+  });
 </script>

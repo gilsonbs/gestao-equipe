@@ -1,10 +1,13 @@
 # Gestão de Equipe
 
 Dashboard interno para acompanhamento de equipe de farmácia: metas, vendas,
-folgas e férias, aniversários e produtos mais vendidos.
+folgas e férias, escala da semana, aniversários e produtos mais vendidos.
 
-O dashboard é **público** (leitura sem login) e o painel administrativo exige
-autenticação. Construído em [Astro](https://astro.build) com
+O dashboard tem duas camadas: **sem login** mostra só o que é seguro expor
+(avisos, folgas, escala publicada, aniversários sem o ano, entregas, top
+produtos e reuniões); **com login** aparecem também vendas, metas, ritmo de
+vendas e ranking. O painel administrativo exige autenticação e tem dois papéis
+(gestor e operador). Construído em [Astro](https://astro.build) com
 [Supabase](https://supabase.com) como banco, publicado em GitHub Pages.
 
 - **Dashboard:** https://gilsonbs.github.io/gestao-equipe/
@@ -14,10 +17,31 @@ autenticação. Construído em [Astro](https://astro.build) com
 
 O site é totalmente estático: o build gera HTML e o navegador conversa
 diretamente com o Supabase usando a chave pública (`anon`). Não há servidor
-próprio. Quem protege os dados é o Row Level Security do Postgres — leitura
-liberada para todos, escrita apenas para usuários autenticados.
+próprio. Quem protege os dados é o Row Level Security do Postgres:
+
+| Quem | Lê | Escreve |
+|---|---|---|
+| Visitante sem login | avisos, escalas, entregas, top produtos, reuniões e as views `publico_*` | nada |
+| Operador | tudo | vendas (funcionário e loja), entregas, folgas |
+| Gestor | tudo | tudo |
+
+As views `publico_funcionarios`, `publico_folgas` e `publico_escala` existem
+para o dashboard sem login: expõem nome, cargo, dia/mês do aniversário, folgas
+e turnos publicados — nunca telefone, ano de nascimento, restrições, faltas,
+vendas ou metas.
 
 ## Configuração inicial
+
+### Atualizando um banco que já existe (015 → deploy → 016)
+
+1. Rode `migrations/015-perfis-e-views-publicas.sql` no SQL Editor. É aditiva:
+   o site atual continua funcionando.
+2. Faça o merge/deploy do front.
+3. Rode `migrations/016-fecha-leitura-publica.sql`. Só depois do deploy: ela
+   tira a leitura anônima das tabelas que o front antigo usava.
+
+Detalhes e a ordem de todas as migrations em
+[`migrations/README.md`](./migrations/README.md).
 
 ### 1. Criar o banco no Supabase
 
@@ -61,14 +85,22 @@ USING ((select auth.role()) = 'authenticated')
 passar a editar funcionários, metas e vendas. Com o cadastro desligado,
 existem apenas as contas criadas manualmente no painel.
 
-Note que **não há distinção de permissão entre usuários do admin**: toda conta
-autenticada pode escrever em todas as tabelas. Se um dia for preciso separar
-papéis — quem só lança vendas de quem edita funcionários —, isso exige uma
-tabela de perfis e políticas de RLS por papel.
+### 2.2. Papéis: gestor e operador
+
+Toda conta nova entra como **operador** (lança vendas, entregas e folgas e vê
+o resto). Para promover alguém a **gestor**, rode no SQL Editor:
+
+```sql
+UPDATE perfis SET papel = 'gestor' WHERE nome = 'email@da.pessoa';
+```
+
+As contas que já existiam quando a migration 015 foi aplicada viraram gestor
+automaticamente. A permissão é aplicada no banco (RLS); a interface apenas
+esconde o que o papel não pode usar.
 
 ### 3. Rodar localmente
 
-Requer Node 22.12 ou superior.
+Requer Node 22.23.4 ou superior (exigência do Astro 7).
 
 ```bash
 npm install
@@ -119,6 +151,9 @@ A partir daí, todo push na `main` dispara build e publicação.
 |---|---|
 | `npm run dev` | Servidor de desenvolvimento em `localhost:4321` |
 | `npm run check` | Verificação de tipos (`astro check`) |
+| `npm test` | Testes unitários (Vitest) das regras de negócio em `src/lib` |
+| `./tests/sql/rodar.sh` | Instala o schema num Postgres local e testa as permissões por papel |
+| `npm run db:tipos` | Gera os tipos TypeScript a partir do banco (requer Supabase CLI e `SUPABASE_PROJECT_ID`) |
 | `npm run build` | Gera o site estático em `dist/` |
 | `npm run preview` | Serve o build local para conferência |
 
@@ -134,6 +169,11 @@ A partir daí, todo push na `main` dispara build e publicação.
 | `vendas_loja` | Faturamento total da loja no mês |
 | `folgas` | Folgas e férias, com data de início e fim |
 | `produtos_top` | Produtos mais vendidos, com substância e categoria |
+| `perfis` | Papel (gestor/operador) de cada conta do admin |
+| `configuracoes` | Ajustes da aplicação, como os pesos do ranking |
+| `controle_migracoes` | Quais migrations já rodaram neste banco |
+| `escala_turnos`, `modelos_turno`, `trocas_turno`, `historico_escala` | ShiftHub: escala semanal, trocas e auditoria |
+| `reunioes`, `reunioes_topicos` | Reuniões e pauta |
 
 Meta e venda são tabelas **separadas** de propósito: um funcionário pode ter
 meta sem ter vendido, ou vender sem ter meta definida. A view
@@ -173,15 +213,49 @@ páginas, para que dashboard e admin nunca discordem sobre o que está vigente.
 ```
 src/
 ├── layouts/AdminLayout.astro   Casca do admin: menu lateral e proteção de rota
+├── components/Head.astro       <head> comum: ícones, PWA, tema claro/escuro
 ├── lib/
 │   ├── supabase.ts             Cliente do Supabase e tipos das tabelas
-│   └── dates.ts                Helpers de data (intervalo do mês, formatação)
+│   ├── auth.ts                 Sessão, papel do usuário e aviso de sessão expirada
+│   ├── dates.ts                Datas sempre no fuso local (nunca UTC)
+│   ├── format.ts               escapeHtml, moeda, números e meses
+│   ├── ranking.ts / ritmo.ts   Regras do ranking e da projeção de vendas
+│   ├── csv.ts                  Leitura (Excel BR) e geração de CSV
+│   ├── acoes.ts                Delegação de cliques (data-acao)
+│   └── ui.ts                   Toasts e mensagens de erro amigáveis
 ├── pages/
 │   ├── index.astro             Dashboard público
 │   ├── 404.astro
 │   └── admin/                  Login e telas de CRUD
-└── styles/global.css           Design system: variáveis, botões, cards, tabelas
+└── styles/global.css           Design system: variáveis, tema escuro, componentes
+tests/
+├── unit/                       Testes Vitest de src/lib
+└── sql/                        Stub do Supabase + testes de RLS (rodam no CI)
 ```
+
+## Lançamento rápido de vendas
+
+**Admin → Lançar Vendas** mostra todos os funcionários ativos do mês numa
+grade: digite os valores, use Enter para descer e cole uma coluna inteira do
+Excel no primeiro campo. Tudo é salvo de uma vez. Valores com vírgula
+(`1.234,56`) são aceitos.
+
+## Ranking operacional
+
+A pontuação é `% da meta × peso + atendimentos × peso + vendas ÷ R$ por ponto`.
+Os pesos ficam em **Metas → Pesos do Ranking Operacional**, e a fórmula
+vigente aparece no próprio card do dashboard.
+
+## Exportação
+
+Além do PDF do dashboard, há CSV (abre direto no Excel em português) no
+**Relatório** (loja e por funcionário) e na tela de **Lançar Vendas**.
+
+## Instalar no celular
+
+O site é um PWA: no Chrome do Android, menu **⋮ → Instalar app**; no iPhone,
+**Compartilhar → Adicionar à Tela de Início**. Sem internet, abre a última
+versão vista. O botão 🌙/☀️ alterna o tema escuro.
 
 ## Exportar ShiftHub para o calendário
 
