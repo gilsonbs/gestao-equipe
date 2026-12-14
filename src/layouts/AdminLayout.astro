@@ -1,40 +1,45 @@
 ---
 import '../styles/global.css';
+import Head from '../components/Head.astro';
 
 interface Props {
   title?: string;
   active?: string;
+  /**
+   * Quem pode usar a página. 'gestor' bloqueia operadores (a RLS do banco
+   * bloqueia de qualquer forma; isto só evita uma tela que não funciona).
+   */
+  papel?: 'gestor' | 'equipe';
 }
-const { title = 'Admin', active = '' } = Astro.props;
+const { title = 'Admin', active = '', papel = 'equipe' } = Astro.props;
 const base = import.meta.env.BASE_URL;
 
 const navItems = [
   { href: `${base}admin/`, label: 'Início', icon: '🏠', key: 'index' },
-  { href: `${base}admin/avisos/`, label: 'Avisos', icon: '📣', key: 'avisos' },
-  { href: `${base}admin/funcionarios/`, label: 'Funcionários', icon: '👤', key: 'funcionarios' },
-  { href: `${base}admin/metas/`, label: 'Metas', icon: '🎯', key: 'metas' },
+  { href: `${base}admin/lancamento/`, label: 'Lançar Vendas', icon: '⚡', key: 'lancamento' },
+  { href: `${base}admin/avisos/`, label: 'Avisos', icon: '📣', key: 'avisos', gestor: true },
+  { href: `${base}admin/funcionarios/`, label: 'Funcionários', icon: '👤', key: 'funcionarios', gestor: true },
+  { href: `${base}admin/metas/`, label: 'Metas', icon: '🎯', key: 'metas', gestor: true },
   { href: `${base}admin/vendas/`, label: 'Vendas', icon: '💰', key: 'vendas' },
   { href: `${base}admin/entregas/`, label: 'Entregas', icon: '📦', key: 'entregas' },
   { href: `${base}admin/relatorio/`, label: 'Relatório', icon: '📊', key: 'relatorio' },
   { href: `${base}admin/folgas/`, label: 'Folgas & Férias', icon: '📅', key: 'folgas' },
-  { href: `${base}admin/escalas/`, label: 'Escalas & Turnos', icon: '📋', key: 'escalas' },
-  { href: `${base}admin/produtos/`, label: 'Top Produtos', icon: '💊', key: 'produtos' },
-  { href: `${base}admin/reunioes/`, label: 'Reuniões', icon: '🗓️', key: 'reunioes' },
+  { href: `${base}admin/escalas/`, label: 'Escalas & Turnos', icon: '📋', key: 'escalas', gestor: true },
+  { href: `${base}admin/produtos/`, label: 'Top Produtos', icon: '💊', key: 'produtos', gestor: true },
+  { href: `${base}admin/reunioes/`, label: 'Reuniões', icon: '🗓️', key: 'reunioes', gestor: true },
 ];
 ---
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-auth="pendente">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{title} — Admin</title>
-  <link rel="icon" href={`${base}favicon.svg`} />
+  <Head title={`${title} — Admin`} />
 </head>
 <body>
+<a class="pular-conteudo" href="#conteudo">Pular para o conteúdo</a>
 <div class="admin-shell">
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Menu do painel">
     <div class="sidebar-brand">
-      <span class="brand-icon">💊</span>
+      <span class="brand-icon" aria-hidden="true">💊</span>
       <span class="brand-name">Gestão<br/><small>Equipe</small></span>
     </div>
     <nav class="sidebar-nav">
@@ -42,19 +47,26 @@ const navItems = [
         <a
           href={item.href}
           class={`nav-item ${active === item.key ? 'active' : ''}`}
+          aria-current={active === item.key ? 'page' : undefined}
+          data-papel={item.gestor ? 'gestor' : undefined}
+          hidden={item.gestor ? true : undefined}
         >
-          <span class="nav-icon">{item.icon}</span>
+          <span class="nav-icon" aria-hidden="true">{item.icon}</span>
           <span>{item.label}</span>
         </a>
       ))}
     </nav>
     <div class="sidebar-footer">
+      <div class="sidebar-user" id="sidebar-user" hidden>
+        <span id="sidebar-user-nome"></span>
+        <span class="sidebar-papel" id="sidebar-papel"></span>
+      </div>
       <a href={`${base}`} class="nav-item">
-        <span class="nav-icon">👁️</span>
+        <span class="nav-icon" aria-hidden="true">👁️</span>
         <span>Ver Dashboard</span>
       </a>
-      <button class="nav-item" id="btn-logout" style="width:100%;text-align:left;background:none;border:none;cursor:pointer;">
-        <span class="nav-icon">🚪</span>
+      <button type="button" class="nav-item nav-button" id="btn-logout">
+        <span class="nav-icon" aria-hidden="true">🚪</span>
         <span>Sair</span>
       </button>
     </div>
@@ -64,44 +76,98 @@ const navItems = [
 
   <div class="admin-main">
     <header class="admin-header">
-      <button class="menu-toggle" id="menu-toggle" aria-label="Abrir menu">☰</button>
+      <button class="menu-toggle" id="menu-toggle" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
       <h1 class="admin-page-title">{title}</h1>
+      <button type="button" class="tema-toggle" id="btn-tema" aria-label="Mudar tema">🌙</button>
     </header>
-    <main class="admin-content">
+    <main class="admin-content" id="conteudo" tabindex="-1" data-exige-papel={papel}>
       <slot />
     </main>
+    <div class="admin-content sem-permissao" id="sem-permissao" hidden>
+      <div class="card"><div class="card-body empty">
+        <div class="empty-icon" aria-hidden="true">🔒</div>
+        <p><strong>Esta área é só para gestores.</strong></p>
+        <p>Seu acesso permite lançar vendas, entregas e folgas.</p>
+        <p style="margin-top:var(--sp-3)"><a class="btn btn-primary btn-sm" href={`${base}admin/`}>Voltar ao início</a></p>
+      </div></div>
+    </div>
   </div>
 </div>
 
+<!-- Aviso de sessão expirada -->
+<div class="modal-backdrop" id="sessao-expirada" hidden role="alertdialog" aria-modal="true" aria-labelledby="sessao-titulo" aria-describedby="sessao-texto">
+  <div class="modal" style="max-width:26rem">
+    <div class="modal-header"><span class="modal-title" id="sessao-titulo">🔑 Sua sessão expirou</span></div>
+    <div class="modal-body">
+      <p id="sessao-texto">Por segurança, entre de novo para continuar. O que ainda não foi salvo nesta tela pode se perder.</p>
+    </div>
+    <div class="modal-footer">
+      <a class="btn btn-primary" id="sessao-login" href={`${base}admin/login/`}>Entrar novamente</a>
+    </div>
+  </div>
+</div>
+
+<div class="toast-area" id="toast-area" role="status" aria-live="polite"></div>
+
 <script>
   import { supabase } from '../lib/supabase';
+  import { aplicarPapelNaTela, obterPapel, obterSessao, urlLogin, vigiarSessao } from '../lib/auth';
+  import { iniciarTema } from '../lib/tema';
 
-  // Auth guard
-  async function checkAuth() {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      window.location.href = import.meta.env.BASE_URL + 'admin/login/';
+  const html = document.documentElement;
+  const main = document.getElementById('conteudo') as HTMLElement;
+
+  async function verificarAcesso() {
+    const sessao = await obterSessao();
+    if (!sessao) {
+      location.href = urlLogin();
+      return;
     }
-  }
-  checkAuth();
+    const papel = await obterPapel();
+    aplicarPapelNaTela(papel);
 
-  // Logout
-  document.getElementById('btn-logout')?.addEventListener('click', async () => {
-    await supabase.auth.signOut();
-    window.location.href = import.meta.env.BASE_URL + 'admin/login/';
+    const usuario = document.getElementById('sidebar-user')!;
+    document.getElementById('sidebar-user-nome')!.textContent = sessao.user.email ?? '';
+    document.getElementById('sidebar-papel')!.textContent = papel === 'gestor' ? 'Gestor' : papel === 'operador' ? 'Operador' : 'Sem perfil';
+    usuario.hidden = false;
+
+    if (main.dataset.exigePapel === 'gestor' && papel !== 'gestor') {
+      main.hidden = true;
+      document.getElementById('sem-permissao')!.hidden = false;
+    }
+    html.dataset.auth = 'ok';
+  }
+  verificarAcesso();
+
+  vigiarSessao(() => {
+    const aviso = document.getElementById('sessao-expirada')!;
+    (document.getElementById('sessao-login') as HTMLAnchorElement).href = urlLogin();
+    aviso.hidden = false;
+    aviso.classList.add('open');
+    (document.getElementById('sessao-login') as HTMLElement).focus();
   });
 
+  document.getElementById('btn-logout')?.addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    location.href = import.meta.env.BASE_URL + 'admin/login/';
+  });
+
+  iniciarTema(document.getElementById('btn-tema'));
+
   // Menu lateral no celular
-  const sidebar = document.querySelector('.sidebar');
+  const sidebar = document.getElementById('sidebar');
   const overlay = document.getElementById('sidebar-overlay');
+  const toggle = document.getElementById('menu-toggle');
 
   function toggleMenu(abrir?: boolean) {
     const vaiAbrir = abrir ?? !sidebar?.classList.contains('open');
     sidebar?.classList.toggle('open', vaiAbrir);
     overlay?.classList.toggle('show', vaiAbrir);
+    toggle?.setAttribute('aria-expanded', String(vaiAbrir));
+    toggle?.setAttribute('aria-label', vaiAbrir ? 'Fechar menu' : 'Abrir menu');
   }
 
-  document.getElementById('menu-toggle')?.addEventListener('click', () => toggleMenu());
+  toggle?.addEventListener('click', () => toggleMenu());
   overlay?.addEventListener('click', () => toggleMenu(false));
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') toggleMenu(false);
@@ -114,9 +180,13 @@ const navItems = [
     min-height: 100vh;
   }
 
+  /* Enquanto a sessão não foi conferida, o conteúdo não aparece: evita
+     mostrar a tela por um instante a quem vai ser mandado para o login. */
+  :global(html[data-auth="pendente"]) .admin-content { visibility: hidden; }
+
   .sidebar {
     width: 15rem;
-    background: linear-gradient(165deg, var(--slate-900) 0%, #1e1b4b 100%);
+    background: linear-gradient(165deg, #0f172a 0%, #1e1b4b 100%);
     color: #fff;
     display: flex;
     flex-direction: column;
@@ -157,23 +227,37 @@ const navItems = [
     padding: var(--sp-3);
     margin-bottom: 2px;
     border-radius: var(--radius-sm);
-    color: rgba(255,255,255,.7);
+    color: rgba(255,255,255,.75);
     font-size: .875rem;
     font-weight: 500;
     text-decoration: none;
     transition: background .15s, color .15s;
   }
+  .nav-item[hidden] { display: none; }
   .nav-item:hover { background: rgba(255,255,255,.08); color: #fff; }
   .nav-item.active {
     background: linear-gradient(135deg, rgba(99,102,241,.8) 0%, rgba(79,70,229,.9) 100%);
     color: #fff;
     box-shadow: 0 1px 4px rgba(79,70,229,.3);
   }
+  .nav-button { width: 100%; text-align: left; background: none; border: none; cursor: pointer; font: inherit; }
   .nav-icon { width: 1.25rem; text-align: center; flex-shrink: 0; }
 
   .sidebar-footer {
     border-top: 1px solid rgba(255,255,255,.08);
     padding: var(--sp-2);
+  }
+  .sidebar-user {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: var(--sp-2) var(--sp-3) var(--sp-3);
+    font-size: .75rem; color: rgba(255,255,255,.6);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .sidebar-user[hidden] { display: none; }
+  .sidebar-papel {
+    align-self: flex-start;
+    background: rgba(99,102,241,.25); color: #c7d2fe;
+    border-radius: 999px; padding: 1px 8px; font-weight: 600;
   }
 
   .admin-main {
@@ -186,7 +270,7 @@ const navItems = [
   }
 
   .admin-header {
-    background: rgba(255,255,255,.85);
+    background: var(--surface-glass);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--border);
     padding: var(--sp-3) var(--sp-5);
@@ -202,20 +286,24 @@ const navItems = [
     font-size: 1.05rem;
     font-weight: 650;
     letter-spacing: -.015em;
+    flex: 1;
   }
 
-  .menu-toggle {
-    display: none;
+  .menu-toggle, .tema-toggle {
     background: none;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     font-size: 1.1rem;
     width: 2.5rem; height: 2.5rem;
     cursor: pointer;
-    color: var(--slate-700);
+    color: var(--text);
+    flex-shrink: 0;
   }
+  .menu-toggle { display: none; }
 
   .admin-content { flex: 1; padding: var(--sp-5); min-width: 0; }
+  .admin-content:focus { outline: none; }
+  .sem-permissao[hidden] { display: none; }
 
   /* Escurece o conteúdo quando o menu abre por cima, no celular */
   .sidebar-overlay {
@@ -235,4 +323,5 @@ const navItems = [
     .admin-content { padding: var(--sp-4); }
   }
 </style>
-
+</body>
+</html>
