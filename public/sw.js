@@ -5,7 +5,7 @@
 // rede quando há conexão (nada de dashboard desatualizado). O cache só é
 // usado como reserva offline. Chamadas ao Supabase (outro domínio) não
 // passam por aqui.
-const CACHE = 'gestao-equipe-v2';
+const CACHE = 'gestao-equipe-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 
