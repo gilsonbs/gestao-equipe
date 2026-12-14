@@ -59,6 +59,7 @@ SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.c
 SELECT pg_temp.ok((SELECT count(*) FROM public.funcionarios) = 0, 'anônimo não lê funcionarios');
 SELECT pg_temp.ok((SELECT count(*) FROM public.vendas_funcionario) = 0, 'anônimo não lê vendas por funcionário');
 SELECT pg_temp.ok((SELECT count(*) FROM public.metas) = 0, 'anônimo não lê metas');
+SELECT pg_temp.ok((SELECT count(*) FROM public.configuracoes) = 0, 'anônimo não lê configurações');
 SELECT pg_temp.ok((SELECT count(*) FROM public.publico_funcionarios) >= 2, 'anônimo lê publico_funcionarios');
 SELECT pg_temp.ok(NOT EXISTS (
   SELECT 1 FROM information_schema.columns
@@ -93,6 +94,10 @@ SELECT pg_temp.ok(true, 'operador lança folga');
 SELECT pg_temp.falha($$INSERT INTO public.metas (funcionario_id, mes, ano, valor_meta)
   VALUES ('20000000-0000-0000-0000-000000000001', 1, 2030, 1)$$, 'operador não define meta');
 SELECT pg_temp.falha($$INSERT INTO public.avisos (titulo, mensagem) VALUES ('x', 'y')$$, 'operador não publica aviso');
+SELECT pg_temp.ok((SELECT count(*) FROM public.configuracoes WHERE chave = 'ranking_pesos') = 1, 'operador lê os pesos do ranking');
+UPDATE public.configuracoes SET valor = '{"meta": 0}' WHERE chave = 'ranking_pesos';
+SELECT pg_temp.ok((SELECT valor->>'meta' FROM public.configuracoes WHERE chave = 'ranking_pesos') = '10',
+  'operador não altera os pesos do ranking');
 UPDATE public.funcionarios SET nome = 'Hackeado' WHERE id = '20000000-0000-0000-0000-000000000001';
 SELECT pg_temp.ok((SELECT nome FROM public.funcionarios WHERE id = '20000000-0000-0000-0000-000000000001') = 'Teste Um',
   'operador não altera funcionarios');
@@ -108,6 +113,9 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1
 INSERT INTO public.metas (funcionario_id, mes, ano, valor_meta)
 VALUES ('20000000-0000-0000-0000-000000000001', 1, 2030, 5000);
 SELECT pg_temp.ok(true, 'gestor define meta');
+UPDATE public.configuracoes SET valor = '{"meta": 5, "atendimento": 1, "reaisPorPonto": 0}' WHERE chave = 'ranking_pesos';
+SELECT pg_temp.ok((SELECT valor->>'meta' FROM public.configuracoes WHERE chave = 'ranking_pesos') = '5',
+  'gestor altera os pesos do ranking');
 SELECT pg_temp.ok((SELECT percentual FROM public.desempenho_mensal
   WHERE funcionario_id = '20000000-0000-0000-0000-000000000001' AND mes = 1 AND ano = 2030) = 25,
   'desempenho_mensal calcula 25% para o gestor');

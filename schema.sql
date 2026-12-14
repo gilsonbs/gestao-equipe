@@ -79,10 +79,10 @@ CREATE TABLE IF NOT EXISTS folgas (
   data_fim date NOT NULL,
   tipo text NOT NULL CHECK (tipo IN ('folga', 'ferias', 'horario')),
   observacao text,
+  created_at timestamptz DEFAULT now(),
   -- Preenchido quando a folga veio da exportação do ShiftHub
   -- (FK adicionada abaixo, depois que escala_turnos existir).
   escala_turno_id uuid,
-  created_at timestamptz DEFAULT now(),
   CONSTRAINT data_valida CHECK (data_fim >= data_inicio)
 );
 
@@ -183,9 +183,9 @@ CREATE TABLE IF NOT EXISTS escala_turnos (
   observacao text,
   status text NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'confirmed', 'completed', 'swapped', 'absent')),
   publicado boolean NOT NULL DEFAULT true,
+  created_at timestamptz DEFAULT now(),
   -- NULL = padrão (folga vai para o calendário, trabalho não)
   exibir_calendario boolean,
-  created_at timestamptz DEFAULT now(),
   UNIQUE (funcionario_id, data)
 );
 
@@ -718,6 +718,29 @@ $$;
 
 REVOKE ALL ON FUNCTION public.exportar_escala_calendario(date, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.exportar_escala_calendario(date, date) TO authenticated;
+
+-- ---------------------------------------------
+-- 4b. Configurações (pesos do ranking etc.)
+-- Leitura para a equipe logada; só o gestor altera.
+-- ---------------------------------------------
+CREATE TABLE IF NOT EXISTS public.configuracoes (
+  chave text PRIMARY KEY,
+  valor jsonb NOT NULL,
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.configuracoes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Leitura equipe - configuracoes" ON public.configuracoes;
+DROP POLICY IF EXISTS "Gestor - configuracoes" ON public.configuracoes;
+CREATE POLICY "Leitura equipe - configuracoes" ON public.configuracoes
+  FOR SELECT TO authenticated USING ((select public.eh_membro()));
+CREATE POLICY "Gestor - configuracoes" ON public.configuracoes
+  FOR ALL TO authenticated
+  USING ((select public.eh_gestor()))
+  WITH CHECK ((select public.eh_gestor()));
+
+INSERT INTO public.configuracoes (chave, valor)
+VALUES ('ranking_pesos', '{"meta": 10, "atendimento": 1.5, "reaisPorPonto": 500}')
+ON CONFLICT (chave) DO NOTHING;
 
 -- ---------------------------------------------
 -- 5. Índices para as consultas mais comuns

@@ -390,6 +390,29 @@ REVOKE ALL ON FUNCTION public.exportar_escala_calendario(date, date) FROM PUBLIC
 GRANT EXECUTE ON FUNCTION public.exportar_escala_calendario(date, date) TO authenticated;
 
 -- ---------------------------------------------
+-- 4b. Configurações (pesos do ranking etc.)
+-- Leitura para a equipe logada; só o gestor altera.
+-- ---------------------------------------------
+CREATE TABLE IF NOT EXISTS public.configuracoes (
+  chave text PRIMARY KEY,
+  valor jsonb NOT NULL,
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.configuracoes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Leitura equipe - configuracoes" ON public.configuracoes;
+DROP POLICY IF EXISTS "Gestor - configuracoes" ON public.configuracoes;
+CREATE POLICY "Leitura equipe - configuracoes" ON public.configuracoes
+  FOR SELECT TO authenticated USING ((select public.eh_membro()));
+CREATE POLICY "Gestor - configuracoes" ON public.configuracoes
+  FOR ALL TO authenticated
+  USING ((select public.eh_gestor()))
+  WITH CHECK ((select public.eh_gestor()));
+
+INSERT INTO public.configuracoes (chave, valor)
+VALUES ('ranking_pesos', '{"meta": 10, "atendimento": 1.5, "reaisPorPonto": 500}')
+ON CONFLICT (chave) DO NOTHING;
+
+-- ---------------------------------------------
 -- 5. Índices para as consultas mais comuns
 -- ---------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_folgas_periodo        ON public.folgas(data_inicio, data_fim);

@@ -5,6 +5,9 @@ const supabaseAnonKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+// Tipos escritos à mão a partir do schema.sql. Para gerar a partir do
+// banco real: `npm run db:tipos` (requer o Supabase CLI logado).
+
 export type Funcionario = {
   id: string;
   nome: string;
@@ -89,6 +92,7 @@ export type VendaFuncionario = {
   mes: number;
   ano: number;
   valor: number;
+  num_atendimentos: number | null;
   funcionarios?: { nome: string };
 };
 
@@ -105,6 +109,9 @@ export type DesempenhoMensal = {
   ano: number;
   valor_meta: number;
   valor_realizado: number;
+  num_atendimentos: number | null;
+  /** NULL quando não há atendimentos lançados. */
+  ticket_medio: number | null;
   /** NULL quando não há meta definida para o período. */
   percentual: number | null;
 };
@@ -123,6 +130,8 @@ export type DesempenhoLoja = {
   valor_meta: number;
   /** Soma de todos os lançamentos de vendas_loja no período. */
   valor_realizado: number;
+  total_atendimentos: number | null;
+  ticket_medio: number | null;
   /** NULL quando não há meta definida para o mês. */
   percentual: number | null;
 };
@@ -132,6 +141,8 @@ export type VendaLoja = {
   mes: number;
   ano: number;
   valor_total: number;
+  num_atendimentos: number | null;
+  data_venda: string | null;
 };
 
 export type Folga = {
@@ -164,13 +175,77 @@ export type AvisoComStatus = Aviso & {
 
 export type ProdutoTop = {
   id: string;
+  codigo_produto: number | null;
   nome: string;
   substancia: string | null;
   categoria: string | null;
+  laboratorio: string | null;
+  preco_custo: number | null;
+  preco_venda: number | null;
   quantidade: number | null;
   mes: number | null;
   ano: number | null;
 };
 
+export type Escala = {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  dias_semana: number[];
+  ativo: boolean;
+};
 
+export type Entrega = {
+  id: string;
+  mes: number;
+  ano: number;
+  quantidade: number;
+};
 
+export type Reuniao = {
+  id: string;
+  titulo: string;
+  data: string;
+  descricao: string | null;
+  reunioes_topicos?: { texto: string; ordem: number }[];
+};
+
+export type Perfil = {
+  user_id: string;
+  papel: 'gestor' | 'operador';
+  nome: string | null;
+};
+
+/** View pública: sem contato, ano de nascimento nem restrições. */
+export type FuncionarioPublico = {
+  id: string;
+  nome: string;
+  cargo: string | null;
+  ativo: boolean;
+  aniversario_dia: number | null;
+  aniversario_mes: number | null;
+};
+
+/** View pública de folgas, já com o nome do funcionário. */
+export type FolgaPublica = {
+  id: string;
+  funcionario_id: string;
+  nome: string;
+  data_inicio: string;
+  data_fim: string;
+  tipo: 'folga' | 'ferias' | 'horario';
+  observacao: string | null;
+};
+
+/** View pública da escala publicada (sem faltas). */
+export type EscalaPublica = {
+  data: string;
+  funcionario_id: string;
+  nome: string;
+  cargo: string | null;
+  turno: string;
+  hora_inicio: string;
+  hora_fim: string;
+  cor: string;
+  eh_folga: boolean;
+};
