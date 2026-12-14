@@ -1,11 +1,11 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
-<AdminLayout title="Metas" active="metas">
+<AdminLayout title="Metas" active="metas" papel="gestor">
   <div class="card" style="margin-bottom:1rem">
     <div class="card-body" style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap">
       <div class="form-group" style="margin:0;flex:1;min-width:140px">
-        <label class="form-label">Mês</label>
+        <label class="form-label" for="sel-mes">Mês</label>
         <select class="form-control" id="sel-mes">
           <option value="1">Janeiro</option><option value="2">Fevereiro</option>
           <option value="3">Março</option><option value="4">Abril</option>
@@ -16,8 +16,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         </select>
       </div>
       <div class="form-group" style="margin:0;flex:1;min-width:100px">
-        <label class="form-label">Ano</label>
-        <input class="form-control" type="number" id="sel-ano" value={new Date().getFullYear()} min="2020" max="2100" />
+        <label class="form-label" for="sel-ano">Ano</label>
+        <input class="form-control" type="number" id="sel-ano" aria-label="Ano" min="2020" max="2100" />
       </div>
       <button class="btn btn-primary" id="btn-novo">+ Lançar Meta</button>
     </div>
@@ -48,23 +48,57 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     </div>
   </div>
 
+  <!-- Pesos do ranking operacional exibido no dashboard -->
+  <div class="card" style="margin-top:var(--sp-4)">
+    <div class="card-header">
+      <span class="card-title"><span aria-hidden="true">🏆</span> Pesos do Ranking Operacional</span>
+    </div>
+    <div class="card-body">
+      <p style="font-size:.85rem;color:var(--text-muted);margin-bottom:var(--sp-3)">
+        Define como os pontos do ranking do dashboard são calculados. A fórmula aparece no próprio ranking,
+        para a equipe saber exatamente o que conta. Use 0 para desligar um critério.
+      </p>
+      <form id="form-pesos" class="grid-3" style="align-items:end">
+        <div class="form-group" style="margin:0">
+          <label class="form-label" for="peso-meta">Pontos por 1% de meta</label>
+          <input class="form-control" type="number" id="peso-meta" min="0" step="0.1" required />
+        </div>
+        <div class="form-group" style="margin:0">
+          <label class="form-label" for="peso-atend">Pontos por atendimento</label>
+          <input class="form-control" type="number" id="peso-atend" min="0" step="0.1" required />
+        </div>
+        <div class="form-group" style="margin:0">
+          <label class="form-label" for="peso-reais">1 ponto a cada R$ vendidos</label>
+          <input class="form-control" type="number" id="peso-reais" min="0" step="1" required />
+        </div>
+      </form>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-3)">
+        <span id="pesos-formula" style="font-size:.8rem;color:var(--text-muted)"></span>
+        <div style="display:flex;gap:var(--sp-2)">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-pesos-padrao">Restaurar padrão</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-pesos-salvar">Salvar pesos</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="modal" style="display:none">
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-title">Lançar Meta</span>
-        <button class="modal-close" id="modal-close">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" id="modal-close">✕</button>
       </div>
       <div class="modal-body">
         <form id="form">
           <input type="hidden" id="meta-id" />
           <div class="form-group">
-            <label class="form-label">Funcionário *</label>
+            <label class="form-label" for="funcionario_id">Funcionário *</label>
             <select class="form-control" id="funcionario_id" required>
               <option value="">Selecione...</option>
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Valor da Meta (R$) *</label>
+            <label class="form-label" for="valor_meta">Valor da Meta (R$) *</label>
             <input class="form-control" type="number" id="valor_meta" min="0" step="0.01" required placeholder="0,00" />
           </div>
           <div id="meta-dica" style="display:none;font-size:.8rem;border-radius:var(--radius-sm);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-3)"></div>
@@ -83,6 +117,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </AdminLayout>
 
 <script>
+  import { descreverFormula, normalizarPesos, PESOS_PADRAO, type PesosRanking } from '../../lib/ranking';
+  import { aplicarPeriodoAtual } from '../../lib/dates';
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase } from '../../lib/supabase';
 
   let editingId: string | null = null;
@@ -91,7 +130,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
   const selMes = document.getElementById('sel-mes') as HTMLSelectElement;
   const selAno = document.getElementById('sel-ano') as HTMLInputElement;
-  selMes.value = String(new Date().getMonth() + 1);
+  // Mês/ano de hoje calculados no navegador (o HTML é gerado no build).
+  aplicarPeriodoAtual(selMes, selAno);
 
   function fmtBRL(v: number) {
     return `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
@@ -112,7 +152,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     const resumo = document.getElementById('resumo-metas')!;
 
     if (desempRes.error) {
-      tbody.innerHTML = `<tr><td colspan="6"><div class="alert alert-danger">Erro ao carregar metas: ${desempRes.error.message}</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6"><div class="alert alert-danger">Erro ao carregar metas: ${escapeHtml(textoErro(desempRes.error))}</div></td></tr>`;
       resumo.style.display = 'none';
       return;
     }
@@ -129,7 +169,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         const badge = pct >= 100 ? 'badge-success' : pct >= 70 ? 'badge-warning' : 'badge-danger';
         const lbl   = pct >= 100 ? 'Atingida' : pct >= 70 ? 'Em progresso' : 'Abaixo';
         return `<tr>
-          <td data-label="Funcionário"><strong>${m.nome ?? '—'}</strong></td>
+          <td data-label="Funcionário"><strong>${escapeHtml(m.nome ?? '—')}</strong></td>
           <td data-label="Meta">${fmtBRL(Number(m.valor_meta))}</td>
           <td data-label="Realizado">${fmtBRL(Number(m.valor_realizado))}</td>
           <td data-label="Atingimento">
@@ -140,8 +180,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           </td>
           <td data-label="Status"><span class="badge ${badge}">${lbl}</span></td>
           <td data-label="Ações" class="cell-actions">
-            <button class="btn btn-ghost btn-sm btn-icon" onclick="openEdit('${m.meta_id}')" aria-label="Editar">✏️</button>
-            <button class="btn btn-danger btn-sm btn-icon" onclick="deleteMeta('${m.meta_id}')" aria-label="Excluir">🗑️</button>
+            <button class="btn btn-ghost btn-sm btn-icon" data-acao="openEdit" data-id="${escapeHtml(m.meta_id)}" aria-label="Editar">✏️</button>
+            <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteMeta" data-id="${escapeHtml(m.meta_id)}" aria-label="Excluir">🗑️</button>
           </td>
         </tr>`;
       }).join('');
@@ -209,7 +249,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           <span>${saldoAposEsse >= 0 ? '' : '−'}${fmtBRL(Math.abs(saldoAposEsse))}</span>
         </div>
       </div>`;
-    dicaEl.style.cssText = `display:block;background:${bgCor};color:var(--slate-700)`;
+    dicaEl.style.cssText = `display:block;background:${bgCor};color:var(--text-soft)`;
   }
 
   async function loadFuncionarios() {
@@ -249,7 +289,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   selMes.addEventListener('change', load);
   selAno.addEventListener('change', load);
 
-  (window as any).openEdit = async (id: string) => {
+  const openEdit = async (id: string) => {
     const { data } = await supabase.from('metas').select('*').eq('id', id).single();
     if (!data) return;
     editingId = id;
@@ -260,10 +300,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     atualizarDica();
   };
 
-  (window as any).deleteMeta = async (id: string) => {
+  const deleteMeta = async (id: string) => {
     if (!confirm('Excluir esta meta?')) return;
     const { error } = await supabase.from('metas').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir a meta: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir a meta: ' + textoErro(error), 'erro'); return; }
     load();
   };
 
@@ -294,5 +334,48 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   });
 
   loadFuncionarios(); load();
+
+  registrarAcoes({
+    deleteMeta: el => deleteMeta(el.dataset.id!),
+    openEdit: el => openEdit(el.dataset.id!),
+  });
+
+  // ===== PESOS DO RANKING =====
+  const pesoEls = {
+    meta: document.getElementById('peso-meta') as HTMLInputElement,
+    atendimento: document.getElementById('peso-atend') as HTMLInputElement,
+    reaisPorPonto: document.getElementById('peso-reais') as HTMLInputElement,
+  };
+  const lerPesosForm = () => normalizarPesos({
+    meta: Number(pesoEls.meta.value),
+    atendimento: Number(pesoEls.atendimento.value),
+    reaisPorPonto: Number(pesoEls.reaisPorPonto.value),
+  });
+  const preencherPesos = (p: PesosRanking) => {
+    pesoEls.meta.value = String(p.meta);
+    pesoEls.atendimento.value = String(p.atendimento);
+    pesoEls.reaisPorPonto.value = String(p.reaisPorPonto);
+    atualizarFormula();
+  };
+  const atualizarFormula = () => {
+    document.getElementById('pesos-formula')!.textContent = 'Pontos = ' + descreverFormula(lerPesosForm());
+  };
+  Object.values(pesoEls).forEach(el => el.addEventListener('input', atualizarFormula));
+
+  async function carregarPesos() {
+    const { data } = await supabase.from('configuracoes').select('valor').eq('chave', 'ranking_pesos').maybeSingle();
+    preencherPesos(normalizarPesos(data?.valor as Partial<PesosRanking> | undefined));
+  }
+
+  document.getElementById('btn-pesos-padrao')?.addEventListener('click', () => preencherPesos(PESOS_PADRAO));
+  document.getElementById('btn-pesos-salvar')?.addEventListener('click', async () => {
+    const valor = lerPesosForm();
+    const { error } = await supabase.from('configuracoes')
+      .upsert({ chave: 'ranking_pesos', valor, atualizado_em: new Date().toISOString() });
+    if (error) { toast('Erro ao salvar os pesos: ' + textoErro(error), 'erro'); return; }
+    preencherPesos(valor);
+    toast('Pesos do ranking salvos.', 'sucesso');
+  });
+  carregarPesos();
 </script>
 

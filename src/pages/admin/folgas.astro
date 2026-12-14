@@ -38,17 +38,17 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-title">Agendar</span>
-        <button class="modal-close" id="modal-close">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" id="modal-close">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label class="form-label">Funcionário *</label>
+          <label class="form-label" for="funcionario_id">Funcionário *</label>
           <select class="form-control" id="funcionario_id" required>
             <option value="">Selecione...</option>
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Tipo *</label>
+          <label class="form-label" for="tipo">Tipo *</label>
           <select class="form-control" id="tipo">
             <option value="folga">Folga</option>
             <option value="ferias">Férias</option>
@@ -70,7 +70,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           </div>
           <!-- Campo observação (aparece só quando tipo = horario) -->
           <div class="form-group" id="observacao-wrap" style="display:none;margin-top:var(--sp-3)">
-            <label class="form-label">Horário / Observação *</label>
+            <label class="form-label" for="observacao">Horário / Observação *</label>
             <input class="form-control" type="text" id="observacao" placeholder="Ex: 11h CX, saiu cedo, 8h–14h" maxlength="100" />
           </div>
         </div>
@@ -79,11 +79,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <div id="modo-ferias" style="display:none">
           <div class="grid-2">
             <div class="form-group">
-              <label class="form-label">Data Início *</label>
+              <label class="form-label" for="data_inicio">Data Início *</label>
               <input class="form-control" type="date" id="data_inicio" />
             </div>
             <div class="form-group">
-              <label class="form-label">Data Fim *</label>
+              <label class="form-label" for="data_fim">Data Fim *</label>
               <input class="form-control" type="date" id="data_fim" />
             </div>
           </div>
@@ -100,6 +100,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </AdminLayout>
 
 <script>
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase } from '../../lib/supabase';
 
   const MESES = ['','Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -219,9 +222,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .select('*, funcionarios(nome)')
       .order('data_inicio', { ascending: false });
     if (currentFilter) query = query.eq('tipo', currentFilter);
-    const { data } = await query;
+    const { data, error } = await query;
 
     const tbody = document.getElementById('tbody')!;
+    if (error) {
+      tbody.innerHTML = `<tr><td colspan="6"><div class="alert alert-danger" role="alert">Erro ao carregar: ${escapeHtml(textoErro(error))}</div></td></tr>`;
+      return;
+    }
     if (!data || data.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6"><div class="empty"><div class="empty-icon">📅</div>Nenhum registro encontrado</div></td></tr>';
       return;
@@ -236,11 +243,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <td data-label="Funcionário"><strong>${escapeHtml(f.funcionarios?.nome ?? '—')}</strong></td>
         <td data-label="Tipo"><span class="badge ${badge}">${label}</span></td>
         <td data-label="Início">${formatDate(f.data_inicio)}</td>
-        <td data-label="Fim">${formatDate(f.data_fim)}</td>
+        <td data-label="Fim">${formatDate(f.data_fim)} <span style="font-size:.75rem;color:var(--text-muted)">(${dias} dia${dias > 1 ? 's' : ''})</span></td>
         <td data-label="Observação" style="font-size:.85rem;color:var(--text-muted)">${obs}</td>
         <td data-label="Ações" class="cell-actions">
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEdit('${f.id}')" aria-label="Editar">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon" onclick="deleteFolga('${f.id}')" aria-label="Excluir">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-acao="openEdit" data-id="${escapeHtml(f.id)}" aria-label="Editar">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteFolga" data-id="${escapeHtml(f.id)}" aria-label="Excluir">🗑️</button>
         </td>
       </tr>`;
     }).join('');
@@ -252,10 +259,6 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     return { badge: 'badge-warning', label: '📋 Folga' };
   }
 
-  function escapeHtml(s: string) {
-    return String(s ?? '').replace(/[&<>"']/g, c =>
-      ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]!));
-  }
 
   function formatDate(d: string) {
     const [y, m, day] = d.split('-');
@@ -308,7 +311,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   document.getElementById('modal-close')?.addEventListener('click', closeModal);
   document.getElementById('btn-cancel')?.addEventListener('click', closeModal);
 
-  (window as any).openEdit = async (id: string) => {
+  const openEdit = async (id: string) => {
     const { data } = await supabase.from('folgas').select('*').eq('id', id).single();
     if (!data) return;
     editingId = id;
@@ -333,10 +336,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     openModal();
   };
 
-  (window as any).deleteFolga = async (id: string) => {
+  const deleteFolga = async (id: string) => {
     if (!confirm('Excluir este registro?')) return;
     const { error } = await supabase.from('folgas').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir: ' + textoErro(error), 'erro'); return; }
     load();
   };
 
@@ -411,9 +414,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   loadFuncionarios();
   load();
   renderCalendario();
+
+  registrarAcoes({
+    deleteFolga: el => deleteFolga(el.dataset.id!),
+    openEdit: el => openEdit(el.dataset.id!),
+  });
 </script>
 
-<style>
+<style is:global>
   .filter-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
   .badge-horario {

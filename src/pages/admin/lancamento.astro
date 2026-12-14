@@ -1,0 +1,303 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { MESES } from '../../lib/format';
+---
+<AdminLayout title="Lançar Vendas do Mês" active="lancamento">
+  <div class="card" style="margin-bottom:var(--sp-4)">
+    <div class="card-body" style="display:flex;gap:var(--sp-4);align-items:flex-end;flex-wrap:wrap">
+      <div class="form-group" style="margin:0;flex:1;min-width:140px">
+        <label class="form-label" for="sel-mes">Mês</label>
+        <select class="form-control" id="sel-mes">
+          {MESES.slice(1).map((m, i) => <option value={i + 1}>{m}</option>)}
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;flex:1;min-width:100px">
+        <label class="form-label" for="sel-ano">Ano</label>
+        <input class="form-control" type="number" id="sel-ano" min="2020" max="2100" />
+      </div>
+      <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost" id="btn-csv"><span aria-hidden="true">⬇️</span> CSV</button>
+        <button type="button" class="btn btn-primary" id="btn-salvar" disabled>Salvar alterações</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="alert alert-info" style="margin-bottom:var(--sp-4);font-size:.875rem">
+    Digite o total vendido no mês por pessoa. <strong>Enter</strong> desce para a próxima linha, e dá para <strong>colar uma coluna inteira do Excel</strong> no primeiro campo. Linhas alteradas ficam amarelas até salvar;
+    campo vazio não altera o que já estava lançado.
+  </div>
+
+  <div class="card">
+    <div class="table-wrap grade-lancamento">
+      <table class="table-cards">
+        <caption class="sr-only" id="grade-caption">Vendas por funcionário</caption>
+        <thead>
+          <tr>
+            <th scope="col">Funcionário</th>
+            <th scope="col">Meta</th>
+            <th scope="col">Vendido (R$)</th>
+            <th scope="col">Atendimentos</th>
+            <th scope="col">Ticket médio</th>
+            <th scope="col">% da meta</th>
+          </tr>
+        </thead>
+        <tbody id="grade">
+          <tr><td colspan="6"><div class="loading"><div class="spinner"></div> Carregando...</div></td></tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total</th>
+            <td id="tot-meta">—</td>
+            <td id="tot-vendido">—</td>
+            <td id="tot-atend">—</td>
+            <td id="tot-ticket">—</td>
+            <td id="tot-pct">—</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase';
+  import { aplicarPeriodoAtual } from '../../lib/dates';
+  import { brl, classePercentual, escapeHtml, lerValor, MESES, rotuloPercentual } from '../../lib/format';
+  import { baixarArquivo, gerarCsv } from '../../lib/csv';
+  import { textoErro, toast } from '../../lib/ui';
+
+  type Linha = {
+    id: string;
+    nome: string;
+    meta: number;
+    vendido: number | null;
+    atend: number | null;
+  };
+
+  const selMes = document.getElementById('sel-mes') as HTMLSelectElement;
+  const selAno = document.getElementById('sel-ano') as HTMLInputElement;
+  const grade = document.getElementById('grade')!;
+  const btnSalvar = document.getElementById('btn-salvar') as HTMLButtonElement;
+  aplicarPeriodoAtual(selMes, selAno);
+
+  let linhas: Linha[] = [];
+  const alteradas = new Set<string>();
+
+  async function carregar() {
+    if (alteradas.size && !confirm('Há alterações não salvas. Trocar de mês e descartá-las?')) return;
+    alteradas.clear();
+    atualizarBotao();
+    const mes = Number(selMes.value);
+    const ano = Number(selAno.value);
+    document.getElementById('grade-caption')!.textContent = `Vendas por funcionário — ${MESES[mes]} ${ano}`;
+    grade.innerHTML = '<tr><td colspan="6"><div class="loading"><div class="spinner"></div> Carregando...</div></td></tr>';
+
+    const [funcs, metas, vendas] = await Promise.all([
+      supabase.from('funcionarios').select('id, nome').eq('ativo', true).order('nome'),
+      supabase.from('metas').select('funcionario_id, valor_meta').eq('mes', mes).eq('ano', ano),
+      supabase.from('vendas_funcionario').select('funcionario_id, valor, num_atendimentos').eq('mes', mes).eq('ano', ano),
+    ]);
+    const erro = funcs.error ?? metas.error ?? vendas.error;
+    if (erro) {
+      grade.innerHTML = `<tr><td colspan="6"><div class="alert alert-danger" role="alert">Erro ao carregar: ${escapeHtml(textoErro(erro))}</div></td></tr>`;
+      return;
+    }
+
+    const metaPor = new Map((metas.data ?? []).map(m => [m.funcionario_id, Number(m.valor_meta)]));
+    const vendaPor = new Map((vendas.data ?? []).map(v => [v.funcionario_id, v]));
+    linhas = (funcs.data ?? []).map(f => {
+      const v = vendaPor.get(f.id);
+      return {
+        id: f.id,
+        nome: f.nome,
+        meta: metaPor.get(f.id) ?? 0,
+        vendido: v ? Number(v.valor) : null,
+        atend: v?.num_atendimentos ?? null,
+      };
+    });
+
+    if (linhas.length === 0) {
+      grade.innerHTML = '<tr><td colspan="6"><div class="empty"><div class="empty-icon" aria-hidden="true">👤</div>Nenhum funcionário ativo</div></td></tr>';
+      return;
+    }
+
+    grade.innerHTML = linhas.map((l, i) => `
+      <tr data-id="${escapeHtml(l.id)}">
+        <th scope="row" data-label="Funcionário">${escapeHtml(l.nome)}</th>
+        <td data-label="Meta">${l.meta > 0 ? brl(l.meta) : '<span style="color:var(--text-subtle)">sem meta</span>'}</td>
+        <td data-label="Vendido (R$)">
+          <input class="form-control campo-vendido" inputmode="decimal" data-linha="${i}" data-col="vendido"
+            aria-label="Vendido por ${escapeHtml(l.nome)}" value="${l.vendido ?? ''}" placeholder="0,00" />
+        </td>
+        <td data-label="Atendimentos">
+          <input class="form-control campo-atend" inputmode="numeric" data-linha="${i}" data-col="atend"
+            aria-label="Atendimentos de ${escapeHtml(l.nome)}" value="${l.atend ?? ''}" placeholder="0" />
+        </td>
+        <td data-label="Ticket médio" class="cel-ticket"></td>
+        <td data-label="% da meta" class="cel-pct"></td>
+      </tr>`).join('');
+
+    linhas.forEach((_, i) => recalcularLinha(i));
+    recalcularTotais();
+  }
+
+  function valoresDaLinha(i: number) {
+    const tr = grade.querySelectorAll('tr')[i];
+    const vendido = lerValor((tr.querySelector('.campo-vendido') as HTMLInputElement).value);
+    const atendTxt = (tr.querySelector('.campo-atend') as HTMLInputElement).value;
+    const atend = lerValor(atendTxt);
+    return { tr, vendido, atend: atend === null ? null : Math.trunc(atend) };
+  }
+
+  function recalcularLinha(i: number) {
+    const { tr, vendido, atend } = valoresDaLinha(i);
+    const meta = linhas[i].meta;
+    tr.querySelector('.cel-ticket')!.textContent = vendido && atend ? brl(vendido / atend) : '—';
+    const celPct = tr.querySelector('.cel-pct') as HTMLElement;
+    if (meta > 0 && vendido !== null) {
+      const pct = Math.round((vendido / meta) * 100);
+      celPct.innerHTML = `<span class="badge badge-${classePercentual(pct)}" title="${rotuloPercentual(pct)}">${pct}%</span>`;
+    } else {
+      celPct.textContent = '—';
+    }
+  }
+
+  function recalcularTotais() {
+    let meta = 0, vendido = 0, atend = 0;
+    linhas.forEach((l, i) => {
+      const v = valoresDaLinha(i);
+      meta += l.meta;
+      vendido += v.vendido ?? 0;
+      atend += v.atend ?? 0;
+    });
+    document.getElementById('tot-meta')!.textContent = meta ? brl(meta) : '—';
+    document.getElementById('tot-vendido')!.textContent = brl(vendido);
+    document.getElementById('tot-atend')!.textContent = atend ? String(atend) : '—';
+    document.getElementById('tot-ticket')!.textContent = atend ? brl(vendido / atend) : '—';
+    document.getElementById('tot-pct')!.textContent = meta ? `${Math.round((vendido / meta) * 100)}%` : '—';
+  }
+
+  function marcar(i: number) {
+    const id = linhas[i].id;
+    alteradas.add(id);
+    const tr = grade.querySelectorAll('tr')[i];
+    tr.classList.remove('salva');
+    tr.classList.add('alterada');
+    atualizarBotao();
+  }
+
+  function atualizarBotao() {
+    btnSalvar.disabled = alteradas.size === 0;
+    btnSalvar.textContent = alteradas.size ? `Salvar alterações (${alteradas.size})` : 'Salvar alterações';
+  }
+
+  grade.addEventListener('input', e => {
+    const el = e.target as HTMLInputElement;
+    if (!el.dataset.linha) return;
+    const i = Number(el.dataset.linha);
+    marcar(i);
+    recalcularLinha(i);
+    recalcularTotais();
+  });
+
+  // Enter desce para a mesma coluna na linha de baixo.
+  grade.addEventListener('keydown', e => {
+    const el = e.target as HTMLInputElement;
+    if (e.key !== 'Enter' || !el.dataset.linha) return;
+    e.preventDefault();
+    const prox = grade.querySelector<HTMLInputElement>(`input[data-linha="${Number(el.dataset.linha) + 1}"][data-col="${el.dataset.col}"]`);
+    (prox ?? btnSalvar).focus();
+    prox?.select();
+  });
+
+  // Colar várias linhas (uma coluna do Excel) preenche para baixo.
+  grade.addEventListener('paste', e => {
+    const el = e.target as HTMLInputElement;
+    const texto = e.clipboardData?.getData('text') ?? '';
+    if (!el.dataset.linha || !/\r?\n/.test(texto.trim())) return;
+    e.preventDefault();
+    const valores = texto.trim().split(/\r?\n/).map(v => v.split('\t')[0].trim());
+    let i = Number(el.dataset.linha);
+    for (const v of valores) {
+      const alvo = grade.querySelector<HTMLInputElement>(`input[data-linha="${i}"][data-col="${el.dataset.col}"]`);
+      if (!alvo) break;
+      alvo.value = v;
+      marcar(i);
+      recalcularLinha(i);
+      i++;
+    }
+    recalcularTotais();
+    toast(`${Math.min(valores.length, linhas.length - Number(el.dataset.linha))} linha(s) coladas.`, 'info');
+  });
+
+  btnSalvar.addEventListener('click', async () => {
+    const mes = Number(selMes.value);
+    const ano = Number(selAno.value);
+    const payload: { funcionario_id: string; mes: number; ano: number; valor: number; num_atendimentos: number | null }[] = [];
+    const invalidos: string[] = [];
+
+    linhas.forEach((l, i) => {
+      if (!alteradas.has(l.id)) return;
+      const { vendido, atend } = valoresDaLinha(i);
+      const txt = (valoresDaLinha(i).tr.querySelector('.campo-vendido') as HTMLInputElement).value.trim();
+      if (txt && vendido === null) { invalidos.push(l.nome); return; }
+      if (vendido === null && atend === null) return; // vazio = não altera
+      payload.push({ funcionario_id: l.id, mes, ano, valor: vendido ?? l.vendido ?? 0, num_atendimentos: atend });
+    });
+
+    if (invalidos.length) { toast(`Valor inválido para: ${invalidos.join(', ')}`, 'erro'); return; }
+    if (!payload.length) { alteradas.clear(); atualizarBotao(); return; }
+
+    btnSalvar.disabled = true;
+    btnSalvar.textContent = 'Salvando...';
+    const { error } = await supabase.from('vendas_funcionario')
+      .upsert(payload, { onConflict: 'funcionario_id,mes,ano' });
+    if (error) {
+      toast('Erro ao salvar: ' + textoErro(error), 'erro', 8000);
+      atualizarBotao();
+      return;
+    }
+
+    linhas.forEach((l, i) => {
+      if (!alteradas.has(l.id)) return;
+      const tr = grade.querySelectorAll('tr')[i];
+      tr.classList.remove('alterada');
+      tr.classList.add('salva');
+      const p = payload.find(x => x.funcionario_id === l.id);
+      if (p) { l.vendido = p.valor; l.atend = p.num_atendimentos; }
+    });
+    alteradas.clear();
+    atualizarBotao();
+    toast(`${payload.length} lançamento(s) salvos.`, 'sucesso');
+  });
+
+  document.getElementById('btn-csv')?.addEventListener('click', () => {
+    const mes = Number(selMes.value);
+    const ano = Number(selAno.value);
+    const dados = linhas.map((l, i) => ({ ...l, ...valoresDaLinha(i) }));
+    baixarArquivo(`vendas-${ano}-${String(mes).padStart(2, '0')}.csv`, gerarCsv(dados, [
+      { titulo: 'Funcionário', valor: d => d.nome },
+      { titulo: 'Meta (R$)', valor: d => d.meta || null },
+      { titulo: 'Vendido (R$)', valor: d => d.vendido },
+      { titulo: 'Atendimentos', valor: d => d.atend },
+      { titulo: 'Ticket médio (R$)', valor: d => (d.vendido && d.atend ? Math.round((d.vendido / d.atend) * 100) / 100 : null) },
+      { titulo: '% da meta', valor: d => (d.meta && d.vendido !== null ? Math.round((d.vendido / d.meta) * 100) : null) },
+    ]));
+  });
+
+  window.addEventListener('beforeunload', e => {
+    if (alteradas.size) e.preventDefault();
+  });
+
+  let anterior = { mes: selMes.value, ano: selAno.value };
+  const trocarPeriodo = async () => {
+    const antes = alteradas.size;
+    await carregar();
+    if (antes && alteradas.size) { selMes.value = anterior.mes; selAno.value = anterior.ano; return; }
+    anterior = { mes: selMes.value, ano: selAno.value };
+  };
+  selMes.addEventListener('change', trocarPeriodo);
+  selAno.addEventListener('change', trocarPeriodo);
+
+  carregar();
+</script>

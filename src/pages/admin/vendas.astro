@@ -5,7 +5,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   <div class="card" style="margin-bottom:1rem">
     <div class="card-body" style="display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap">
       <div class="form-group" style="margin:0;flex:1;min-width:140px">
-        <label class="form-label">Mês</label>
+        <label class="form-label" for="sel-mes">Mês</label>
         <select class="form-control" id="sel-mes">
           <option value="1">Janeiro</option><option value="2">Fevereiro</option>
           <option value="3">Março</option><option value="4">Abril</option>
@@ -16,8 +16,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         </select>
       </div>
       <div class="form-group" style="margin:0;flex:1;min-width:100px">
-        <label class="form-label">Ano</label>
-        <input class="form-control" type="number" id="sel-ano" value={new Date().getFullYear()} min="2020" />
+        <label class="form-label" for="sel-ano">Ano</label>
+        <input class="form-control" type="number" id="sel-ano" aria-label="Ano" min="2020" />
       </div>
     </div>
   </div>
@@ -26,7 +26,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   <div class="card" style="margin-bottom:var(--sp-4)">
     <div class="card-header">
       <span class="card-title">🎯 Meta da Loja</span>
-      <button class="btn btn-primary btn-sm" id="btn-meta-loja">Definir meta</button>
+      <button class="btn btn-primary btn-sm" id="btn-meta-loja" data-papel="gestor" hidden>Definir meta</button>
     </div>
     <div class="card-body" id="meta-loja-body">
       <div class="loading"><div class="spinner"></div></div>
@@ -90,27 +90,27 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-func-title">Lançar Venda — Funcionário</span>
-        <button class="modal-close" onclick="closeModalFunc()">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" data-acao="closeModalFunc">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label class="form-label">Funcionário *</label>
+          <label class="form-label" for="vf-func">Funcionário *</label>
           <select class="form-control" id="vf-func" required>
             <option value="">Selecione...</option>
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Valor Total de Vendas (R$) *</label>
+          <label class="form-label" for="vf-valor">Valor Total de Vendas (R$) *</label>
           <input class="form-control" type="number" id="vf-valor" min="0" step="0.01" placeholder="0,00" />
         </div>
         <div class="form-group">
-          <label class="form-label">Nº de Atendimentos</label>
+          <label class="form-label" for="vf-atend">Nº de Atendimentos</label>
           <input class="form-control" type="number" id="vf-atend" min="0" step="1" placeholder="Opcional" />
         </div>
         <div id="vf-error" class="alert alert-danger" style="display:none"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" onclick="closeModalFunc()">Cancelar</button>
+        <button class="btn btn-ghost" data-acao="closeModalFunc">Cancelar</button>
         <button class="btn btn-primary" id="btn-save-func">Salvar</button>
       </div>
     </div>
@@ -121,25 +121,25 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-loja-title">Lançar Vendas da Loja</span>
-        <button class="modal-close" onclick="closeModalLoja()">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" data-acao="closeModalLoja">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label class="form-label">Data *</label>
+          <label class="form-label" for="vl-data">Data *</label>
           <input class="form-control" type="date" id="vl-data" />
         </div>
         <div class="form-group">
-          <label class="form-label">Valor Total de Vendas (R$) *</label>
+          <label class="form-label" for="vl-valor">Valor Total de Vendas (R$) *</label>
           <input class="form-control" type="number" id="vl-valor" min="0" step="0.01" placeholder="0,00" />
         </div>
         <div class="form-group">
-          <label class="form-label">Nº de Atendimentos</label>
+          <label class="form-label" for="vl-atend">Nº de Atendimentos</label>
           <input class="form-control" type="number" id="vl-atend" min="0" step="1" placeholder="Opcional" />
         </div>
         <div id="vl-error" class="alert alert-danger" style="display:none"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" onclick="closeModalLoja()">Cancelar</button>
+        <button class="btn btn-ghost" data-acao="closeModalLoja">Cancelar</button>
         <button class="btn btn-primary" id="btn-save-loja">Salvar</button>
       </div>
     </div>
@@ -150,7 +150,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-meta-title">Meta da Loja</span>
-        <button class="modal-close" onclick="closeModalMeta()" aria-label="Fechar">✕</button>
+        <button class="modal-close" data-acao="closeModalMeta" aria-label="Fechar">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group" style="margin-bottom:0">
@@ -161,7 +161,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <div id="ml-error" class="alert alert-danger" style="display:none;margin-top:var(--sp-4);margin-bottom:0"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" onclick="closeModalMeta()">Cancelar</button>
+        <button class="btn btn-ghost" data-acao="closeModalMeta">Cancelar</button>
         <button class="btn btn-primary" id="btn-save-meta">Salvar</button>
       </div>
     </div>
@@ -169,13 +169,18 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </AdminLayout>
 
 <script>
+  import { aplicarPeriodoAtual, hojeISO } from '../../lib/dates';
+  import { escapeHtml } from '../../lib/format';
+  import { dataNum, registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase } from '../../lib/supabase';
 
   let editingFuncId: string | null = null;
   let editingLojaId: string | null = null;
   const selMes = document.getElementById('sel-mes') as HTMLSelectElement;
   const selAno = document.getElementById('sel-ano') as HTMLInputElement;
-  selMes.value = String(new Date().getMonth() + 1);
+  // Mês/ano de hoje calculados no navegador (o HTML é gerado no build).
+  aplicarPeriodoAtual(selMes, selAno);
 
   function getMesAno() {
     return { mes: parseInt(selMes.value), ano: parseInt(selAno.value) };
@@ -206,7 +211,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     const tbody = document.getElementById('tbody-func')!;
     if (error) {
-      tbody.innerHTML = `<tr><td colspan="5"><div class="alert alert-danger">Erro ao carregar: ${error.message}</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5"><div class="alert alert-danger">Erro ao carregar: ${escapeHtml(textoErro(error))}</div></td></tr>`;
       return;
     }
     if (!data || data.length === 0) {
@@ -218,13 +223,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       const ticket = atend > 0 ? Number(v.valor) / atend : null;
       return `
       <tr>
-        <td data-label="Funcionário">${(v.funcionarios as any)?.nome ?? '—'}</td>
+        <td data-label="Funcionário">${escapeHtml((v.funcionarios as any)?.nome ?? '—')}</td>
         <td data-label="Valor">R$ ${Number(v.valor).toLocaleString('pt-BR', {minimumFractionDigits:2})}</td>
         <td data-label="Atend.">${atend ?? '—'}</td>
         <td data-label="Ticket Médio">${ticket != null ? brl(ticket) : '—'}</td>
         <td data-label="Ações" class="cell-actions">
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditFunc('${v.id}', ${v.valor}, ${atend ?? 'null'})" aria-label="Editar">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon" onclick="deleteVendaFunc('${v.id}')" aria-label="Excluir">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-acao="openEditFunc" data-id="${escapeHtml(v.id)}" data-valor="${Number(v.valor)}" data-atend="${atend ?? ''}" aria-label="Editar">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteVendaFunc" data-id="${escapeHtml(v.id)}" aria-label="Excluir">🗑️</button>
         </td>
       </tr>`;
     }).join('');
@@ -240,7 +245,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
     const tbody = document.getElementById('tbody-loja')!;
     if (error) {
-      tbody.innerHTML = `<tr><td colspan="5"><div class="alert alert-danger">Erro ao carregar: ${error.message}</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5"><div class="alert alert-danger">Erro ao carregar: ${escapeHtml(textoErro(error))}</div></td></tr>`;
       return;
     }
     if (!data || data.length === 0) {
@@ -260,8 +265,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <td data-label="Atend.">${atend ?? '—'}</td>
         <td data-label="Ticket Médio">${ticket != null ? brl(ticket) : '—'}</td>
         <td data-label="Ações" class="cell-actions">
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditLoja('${v.id}', ${v.valor_total}, '${v.data_venda ?? ''}', ${atend ?? 'null'})" aria-label="Editar">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon" onclick="deleteLoja('${v.id}')" aria-label="Excluir">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-acao="openEditLoja" data-id="${escapeHtml(v.id)}" data-valor="${Number(v.valor_total)}" data-data="${escapeHtml(v.data_venda ?? '')}" data-atend="${atend ?? ''}" aria-label="Editar">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteLoja" data-id="${escapeHtml(v.id)}" aria-label="Excluir">🗑️</button>
         </td>
       </tr>`;
     }).join('');
@@ -281,7 +286,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .maybeSingle();
 
     if (error) {
-      body.innerHTML = `<div class="alert alert-danger" style="margin:0">Erro ao carregar a meta: ${error.message}</div>`;
+      body.innerHTML = `<div class="alert alert-danger" style="margin:0">Erro ao carregar a meta: ${escapeHtml(textoErro(error))}</div>`;
       return;
     }
 
@@ -435,7 +440,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     const step = Math.ceil(pontos.length / maxTicks);
     const xTicks = pontos
       .filter((_, i) => i % step === 0 || i === pontos.length - 1)
-      .map((p, _, arr) => {
+      .map(p => {
         const i = pontos.indexOf(p);
         return `<text x="${toX(i)}" y="${H - PAD.bottom + 14}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${fmtDate(p.d)}</text>`;
       }).join('');
@@ -490,7 +495,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     body.innerHTML = statsHtml + svgChart + legendHtml;
   }
 
-  (window as any).closeModalMeta = () => {
+  const closeModalMeta = () => {
     document.getElementById('modal-meta')!.style.display = 'none';
     document.getElementById('ml-error')!.style.display = 'none';
   };
@@ -526,16 +531,16 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       errorDiv.style.display = 'block';
       return;
     }
-    (window as any).closeModalMeta();
+    closeModalMeta();
     loadMetaLoja();
   });
 
   // Modal Funcionário
-  (window as any).closeModalFunc = () => {
+  const closeModalFunc = () => {
     document.getElementById('modal-func')!.style.display = 'none';
     editingFuncId = null;
   };
-  (window as any).openEditFunc = (id: string, valor: number, atend: number | null) => {
+  const openEditFunc = (id: string, valor: number, atend: number | null) => {
     editingFuncId = id;
     document.getElementById('modal-func-title')!.textContent = 'Atualizar Vendas — Funcionário';
     (document.getElementById('vf-valor') as HTMLInputElement).value = String(valor);
@@ -571,22 +576,22 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       errorDiv.style.display = 'block';
       return;
     }
-    (window as any).closeModalFunc(); load();
+    closeModalFunc(); load();
   });
 
-  (window as any).deleteVendaFunc = async (id: string) => {
+  const deleteVendaFunc = async (id: string) => {
     if (!confirm('Excluir este lançamento de venda?')) return;
     const { error } = await supabase.from('vendas_funcionario').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir: ' + textoErro(error), 'erro'); return; }
     loadVendasFunc();
   };
 
   // Modal Loja
-  (window as any).closeModalLoja = () => {
+  const closeModalLoja = () => {
     document.getElementById('modal-loja')!.style.display = 'none';
     editingLojaId = null;
   };
-  (window as any).openEditLoja = (id: string, valor: number, dataVenda: string, atend: number | null) => {
+  const openEditLoja = (id: string, valor: number, dataVenda: string, atend: number | null) => {
     editingLojaId = id;
     document.getElementById('modal-loja-title')!.textContent = 'Editar Vendas da Loja';
     (document.getElementById('vl-data') as HTMLInputElement).value = dataVenda;
@@ -594,16 +599,16 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     (document.getElementById('vl-atend') as HTMLInputElement).value = atend != null ? String(atend) : '';
     document.getElementById('modal-loja')!.style.display = 'flex';
   };
-  (window as any).deleteLoja = async (id: string) => {
+  const deleteLoja = async (id: string) => {
     if (!confirm('Excluir este lançamento?')) return;
     const { error } = await supabase.from('vendas_loja').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir: ' + textoErro(error), 'erro'); return; }
     loadVendasLoja(); loadProgressao();
   };
   document.getElementById('btn-novo-loja')?.addEventListener('click', () => {
     editingLojaId = null;
     document.getElementById('modal-loja-title')!.textContent = 'Lançar Vendas da Loja';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = hojeISO(); // data local; toISOString() é UTC e vira o dia seguinte após 21h
     (document.getElementById('vl-data') as HTMLInputElement).value = today;
     (document.getElementById('vl-valor') as HTMLInputElement).value = '';
     (document.getElementById('vl-atend') as HTMLInputElement).value = '';
@@ -628,11 +633,21 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       errorDiv.style.display = 'block';
       return;
     }
-    (window as any).closeModalLoja(); loadVendasLoja(); loadProgressao();
+    closeModalLoja(); loadVendasLoja(); loadProgressao();
   });
 
   selMes.addEventListener('change', load);
   selAno.addEventListener('change', load);
 
   loadFuncionarios(); load();
+
+  registrarAcoes({
+    closeModalFunc: () => closeModalFunc(),
+    closeModalLoja: () => closeModalLoja(),
+    closeModalMeta: () => closeModalMeta(),
+    deleteLoja: el => deleteLoja(el.dataset.id!),
+    deleteVendaFunc: el => deleteVendaFunc(el.dataset.id!),
+    openEditFunc: el => openEditFunc(el.dataset.id!, Number(el.dataset.valor), dataNum(el, 'atend')),
+    openEditLoja: el => openEditLoja(el.dataset.id!, Number(el.dataset.valor), el.dataset.data ?? '', dataNum(el, 'atend')),
+  });
 </script>

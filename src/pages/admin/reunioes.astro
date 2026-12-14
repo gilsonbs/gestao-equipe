@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
-<AdminLayout title="Reuniões" active="reunioes">
+<AdminLayout title="Reuniões" active="reunioes" papel="gestor">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--sp-4);flex-wrap:wrap;gap:var(--sp-2)">
     <p style="color:var(--text-muted);font-size:.9rem;margin:0">Registre as pautas das reuniões para a equipe consultar no dashboard.</p>
     <button class="btn btn-primary" id="btn-nova">+ Nova Reunião</button>
@@ -63,14 +63,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </AdminLayout>
 
 <script>
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase } from '../../lib/supabase';
 
   let editingId: string | null = null;
 
-  function escapeHtml(s: string) {
-    return s.replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-  }
 
   function formatData(d: string) {
     const [y, m, day] = d.split('-');
@@ -107,8 +106,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <td data-label="Data">${formatData(r.data)}</td>
         <td data-label="Tópicos">${topicosHtml}</td>
         <td data-label="Ações" class="cell-actions">
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="editReuniao('${r.id}')" aria-label="Editar">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon" onclick="delReuniao('${r.id}')" aria-label="Excluir">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-acao="editReuniao" data-id="${escapeHtml(r.id)}" aria-label="Editar">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" data-acao="delReuniao" data-id="${escapeHtml(r.id)}" aria-label="Excluir">🗑️</button>
         </td>
       </tr>`;
     }).join('');
@@ -164,13 +163,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   document.getElementById('btn-add-topico')?.addEventListener('click', () => adicionarTopico());
 
   // ===== EDITAR =====
-  (window as any).editReuniao = async (id: string) => {
+  const editReuniao = async (id: string) => {
     const { data, error } = await supabase
       .from('reunioes')
       .select('*, reunioes_topicos(id, texto, ordem)')
       .eq('id', id)
       .single();
-    if (error || !data) { alert('Não foi possível carregar a reunião.'); return; }
+    if (error || !data) { toast('Não foi possível carregar a reunião.', 'erro'); return; }
 
     editingId = id;
     document.getElementById('modal-title')!.textContent = 'Editar Reunião';
@@ -185,10 +184,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   };
 
   // ===== EXCLUIR =====
-  (window as any).delReuniao = async (id: string) => {
+  const delReuniao = async (id: string) => {
     if (!confirm('Excluir esta reunião e seus tópicos?')) return;
     const { error } = await supabase.from('reunioes').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir: ' + textoErro(error), 'erro'); return; }
     load();
   };
 
@@ -226,9 +225,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   });
 
   load();
+
+  registrarAcoes({
+    delReuniao: el => delReuniao(el.dataset.id!),
+    editReuniao: el => editReuniao(el.dataset.id!),
+  });
 </script>
 
-<style>
+<style is:global>
   .topico-row {
     display: flex;
     align-items: center;

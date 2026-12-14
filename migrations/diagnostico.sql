@@ -1,25 +1,41 @@
--- Diagnóstico: o banco está na versão nova do schema?
-WITH esperado(objeto, tipo) AS (
+-- =============================================
+-- Diagnóstico: em que versão está o banco?
+-- Rode no SQL Editor do Supabase. Só lê, não altera nada.
+--
+-- A partir da 015, cada migration se registra em controle_migracoes.
+-- Para as anteriores, o diagnóstico procura os objetos que cada uma cria.
+-- =============================================
+WITH checagens(versao, descricao, aplicada) AS (
   VALUES
-    ('funcionarios','tabela'), ('metas','tabela'),
-    ('vendas_funcionario','tabela'), ('vendas_loja','tabela'),
-    ('folgas','tabela'), ('produtos_top','tabela'),
-    ('desempenho_mensal','view')
+    ('001', 'metas e vendas separadas',
+      to_regclass('public.vendas_funcionario') IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'metas' AND column_name = 'valor_realizado')),
+    ('002', 'avisos',                    to_regclass('public.avisos_com_status') IS NOT NULL),
+    ('003', 'meta da loja',              to_regclass('public.desempenho_loja') IS NOT NULL),
+    ('004', 'produtos: campos extras',   EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'produtos_top' AND column_name = 'laboratorio')),
+    ('005', '(número não utilizado)',    true),
+    ('006', 'número de atendimentos',    EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'vendas_funcionario' AND column_name = 'num_atendimentos')),
+    ('007', 'escalas',                   to_regclass('public.escalas') IS NOT NULL),
+    ('008', 'entregas',                  to_regclass('public.entregas') IS NOT NULL),
+    ('009', 'folgas: tipo horário',      EXISTS (SELECT 1 FROM pg_constraint
+        WHERE conname = 'folgas_tipo_check' AND pg_get_constraintdef(oid) LIKE '%horario%')),
+    ('010', 'reuniões',                  to_regclass('public.reunioes') IS NOT NULL),
+    ('011', 'ShiftHub',                  to_regclass('public.escala_turnos') IS NOT NULL),
+    ('012', 'exportação p/ calendário',  EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'folgas' AND column_name = 'escala_turno_id')),
+    ('013', 'ShiftHub restrito ao admin', to_regprocedure('public.exportar_folgas_calendario(date,date)') IS NOT NULL),
+    ('014', 'seleção de dias p/ calendário', EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'escala_turnos' AND column_name = 'exibir_calendario')),
+    ('015', 'perfis gestor/operador e views públicas', to_regclass('public.perfis') IS NOT NULL),
+    ('016', 'leitura anônima fechada',   NOT EXISTS (SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = 'funcionarios' AND policyname = 'Leitura pública - funcionarios'))
 )
 SELECT
-  e.objeto,
-  e.tipo,
-  CASE WHEN c.relname IS NULL THEN '❌ FALTANDO' ELSE '✅ existe' END AS situacao
-FROM esperado e
-LEFT JOIN pg_class c
-  ON c.relname = e.objeto
- AND c.relnamespace = 'public'::regnamespace
-UNION ALL
-SELECT
-  'metas.valor_realizado (não deve existir)',
-  'coluna',
-  CASE WHEN EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public' AND table_name='metas' AND column_name='valor_realizado'
-  ) THEN '❌ SCHEMA ANTIGO' ELSE '✅ ok' END
-ORDER BY 2, 1;
+  versao,
+  descricao,
+  CASE WHEN aplicada THEN '✅ aplicada' ELSE '❌ FALTANDO' END AS situacao
+FROM checagens
+ORDER BY versao;

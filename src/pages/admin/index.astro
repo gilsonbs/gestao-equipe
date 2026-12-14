@@ -29,21 +29,22 @@ const base = import.meta.env.BASE_URL;
   <div class="grid-2">
     <div class="card">
       <div class="card-header">
-        <span class="card-title">⚡ Acesso Rápido</span>
+        <span class="card-title"><span aria-hidden="true">⚡</span> Acesso Rápido</span>
       </div>
       <div class="card-body" style="display:flex;flex-direction:column;gap:.75rem">
-        <a href={`${base}admin/escalas/`} class="btn btn-primary" style="justify-content:flex-start">📋 Matriz de Escalas & Trocas (ShiftHub)</a>
-        <a href={`${base}admin/funcionarios/`} class="btn btn-ghost" style="justify-content:flex-start">👤 Gerenciar Colaboradores & Funções</a>
-        <a href={`${base}admin/metas/`} class="btn btn-ghost" style="justify-content:flex-start">🎯 Lançar Metas</a>
-        <a href={`${base}admin/vendas/`} class="btn btn-ghost" style="justify-content:flex-start">💰 Lançar Vendas</a>
-        <a href={`${base}admin/folgas/`} class="btn btn-ghost" style="justify-content:flex-start">📅 Gerenciar Folgas & Férias</a>
-        <a href={`${base}admin/produtos/`} class="btn btn-ghost" style="justify-content:flex-start">💊 Gerenciar Top Produtos</a>
+        <a href={`${base}admin/lancamento/`} class="btn btn-primary" style="justify-content:flex-start"><span aria-hidden="true">⚡</span> Lançar Vendas do Mês (grade rápida)</a>
+        <a href={`${base}admin/escalas/`} class="btn btn-ghost" style="justify-content:flex-start" data-papel="gestor" hidden><span aria-hidden="true">📋</span> Matriz de Escalas & Trocas (ShiftHub)</a>
+        <a href={`${base}admin/funcionarios/`} class="btn btn-ghost" style="justify-content:flex-start" data-papel="gestor" hidden><span aria-hidden="true">👤</span> Gerenciar Colaboradores & Funções</a>
+        <a href={`${base}admin/metas/`} class="btn btn-ghost" style="justify-content:flex-start" data-papel="gestor" hidden><span aria-hidden="true">🎯</span> Lançar Metas</a>
+        <a href={`${base}admin/vendas/`} class="btn btn-ghost" style="justify-content:flex-start"><span aria-hidden="true">💰</span> Vendas (detalhado)</a>
+        <a href={`${base}admin/folgas/`} class="btn btn-ghost" style="justify-content:flex-start"><span aria-hidden="true">📅</span> Gerenciar Folgas & Férias</a>
+        <a href={`${base}admin/produtos/`} class="btn btn-ghost" style="justify-content:flex-start" data-papel="gestor" hidden><span aria-hidden="true">💊</span> Gerenciar Top Produtos</a>
       </div>
     </div>
 
     <div class="card">
       <div class="card-header">
-        <span class="card-title">🎂 Aniversários do Mês</span>
+        <span class="card-title"><span aria-hidden="true">🎂</span> Aniversários do Mês</span>
       </div>
       <div class="card-body" id="aniv-list">
         <div class="loading"><div class="spinner"></div> Carregando...</div>
@@ -54,12 +55,17 @@ const base = import.meta.env.BASE_URL;
 
 <script>
   import { supabase } from '../../lib/supabase';
-  import { intervaloDoMes } from '../../lib/dates';
+  import { intervaloDoMes, mesAnoAtual } from '../../lib/dates';
+  import { h } from '../../lib/format';
+  import { blocoErro } from '../../lib/ui';
 
-  const now = new Date();
-  const mes = now.getMonth() + 1;
-  const ano = now.getFullYear();
+  // Roda no navegador: sempre o mês de hoje, não o do build.
+  const { mes, ano } = mesAnoAtual();
   const { inicio, fim } = intervaloDoMes(mes, ano);
+
+  function contar(id: string, res: { count: number | null; error: unknown }) {
+    document.getElementById(id)!.textContent = res.error ? '!' : String(res.count ?? 0);
+  }
 
   async function loadStats() {
     const [funcRes, metasRes, folgasRes, prodRes, anivRes] = await Promise.all([
@@ -71,32 +77,26 @@ const base = import.meta.env.BASE_URL;
       supabase.from('funcionarios').select('nome, data_nascimento').eq('ativo', true).not('data_nascimento', 'is', null),
     ]);
 
-    document.getElementById('num-func')!.textContent = String(funcRes.count ?? 0);
-    document.getElementById('num-metas')!.textContent = String(metasRes.count ?? 0);
-    document.getElementById('num-folgas')!.textContent = String(folgasRes.count ?? 0);
-    document.getElementById('num-produtos')!.textContent = String(prodRes.count ?? 0);
+    contar('num-func', funcRes);
+    contar('num-metas', metasRes);
+    contar('num-folgas', folgasRes);
+    contar('num-produtos', prodRes);
 
     const anivList = document.getElementById('aniv-list')!;
-    const anivData = (anivRes.data ?? []).filter(f => {
-      if (!f.data_nascimento) return false;
-      const m = parseInt(f.data_nascimento.split('-')[1]);
-      return m === mes;
-    });
+    if (anivRes.error) { anivList.innerHTML = blocoErro('Erro ao carregar aniversários', anivRes.error); return; }
+    const anivData = (anivRes.data ?? [])
+      .filter(f => f.data_nascimento && parseInt(f.data_nascimento.split('-')[1]) === mes)
+      .sort((a, b) => parseInt(a.data_nascimento!.split('-')[2]) - parseInt(b.data_nascimento!.split('-')[2]));
 
-    if (anivData.length === 0) {
-      anivList.innerHTML = '<div class="empty"><div class="empty-icon">🎂</div><div>Nenhum aniversário este mês</div></div>';
-    } else {
-      anivList.innerHTML = anivData.map(f => {
-        const day = f.data_nascimento!.split('-')[2];
-        return `<div style="display:flex;align-items:center;gap:.75rem;padding:.5rem 0;border-bottom:1px solid #e2e8f0">
-          <span style="font-size:1.25rem">🎂</span>
+    anivList.innerHTML = anivData.length === 0
+      ? '<div class="empty"><div class="empty-icon" aria-hidden="true">🎂</div><div>Nenhum aniversário este mês</div></div>'
+      : anivData.map(f => `<div style="display:flex;align-items:center;gap:.75rem;padding:.5rem 0;border-bottom:1px solid var(--border)">
+          <span style="font-size:1.25rem" aria-hidden="true">🎂</span>
           <div>
-            <div style="font-weight:500">${f.nome}</div>
-            <div style="font-size:.8rem;color:#64748b">Dia ${parseInt(day)}</div>
+            <div style="font-weight:500">${h(f.nome)}</div>
+            <div style="font-size:.8rem;color:var(--text-muted)">Dia ${parseInt(f.data_nascimento!.split('-')[2])}</div>
           </div>
-        </div>`;
-      }).join('');
-    }
+        </div>`).join('');
   }
 
   loadStats();

@@ -1,19 +1,16 @@
 ---
 import '../../styles/global.css';
-const base = import.meta.env.BASE_URL;
+import Head from '../../components/Head.astro';
 ---
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Login — Admin</title>
-  <link rel="icon" href={`${base}favicon.svg`} />
+  <Head title="Login — Admin" />
 </head>
 <body class="login-body">
   <div class="login-card">
     <div class="login-header">
-      <div class="login-icon">💊</div>
+      <img class="login-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="64" height="64" />
       <h1>Gestão de Equipe</h1>
       <p>Painel Administrativo</p>
     </div>
@@ -27,7 +24,7 @@ const base = import.meta.env.BASE_URL;
         <label class="form-label" for="password">Senha</label>
         <input class="form-control" type="password" id="password" required autocomplete="current-password" placeholder="••••••••" />
       </div>
-      <div id="error-msg" class="alert alert-danger" style="display:none"></div>
+      <div id="error-msg" class="alert alert-danger" role="alert" style="display:none"></div>
       <button class="btn btn-primary" type="submit" style="width:100%" id="btn-submit">
         Entrar
       </button>
@@ -37,14 +34,40 @@ const base = import.meta.env.BASE_URL;
 <script>
   import { supabase } from '../../lib/supabase';
 
-  // Already logged in → redirect
+  const BASE = import.meta.env.BASE_URL;
+
+  /**
+   * Para onde voltar depois do login. Só aceita caminhos deste próprio
+   * site: um ?voltar=https://outro-site.com viraria um redirecionamento
+   * aberto, útil para golpes de phishing.
+   */
+  function destino(): string {
+    const voltar = new URLSearchParams(location.search).get('voltar') ?? '';
+    const seguro = voltar.startsWith(BASE + 'admin/') && !voltar.startsWith('//') && !voltar.includes('/login');
+    return seguro ? voltar : BASE + 'admin/';
+  }
+
   supabase.auth.getSession().then(({ data: { session } }) => {
-    if (session) window.location.href = import.meta.env.BASE_URL + 'admin/';
+    if (session) location.href = destino();
   });
 
   const form = document.getElementById('login-form') as HTMLFormElement;
   const errorMsg = document.getElementById('error-msg') as HTMLDivElement;
   const btnSubmit = document.getElementById('btn-submit') as HTMLButtonElement;
+
+  function mensagemErro(error: { message?: string; status?: number; name?: string }): string {
+    const msg = (error.message ?? '').toLowerCase();
+    if (error.name === 'AuthRetryableFetchError' || msg.includes('fetch')) {
+      return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
+    }
+    if (msg.includes('email not confirmed')) {
+      return 'Este e-mail ainda não foi confirmado. Peça ao gestor para marcar a conta como confirmada no Supabase.';
+    }
+    if (error.status === 429 || msg.includes('rate limit')) {
+      return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
+    }
+    return 'E-mail ou senha incorretos.';
+  }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -52,18 +75,18 @@ const base = import.meta.env.BASE_URL;
     btnSubmit.disabled = true;
     btnSubmit.textContent = 'Entrando...';
 
-    const email = (document.getElementById('email') as HTMLInputElement).value;
+    const email = (document.getElementById('email') as HTMLInputElement).value.trim();
     const password = (document.getElementById('password') as HTMLInputElement).value;
 
     const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      errorMsg.textContent = 'E-mail ou senha incorretos.';
+      errorMsg.textContent = mensagemErro(error);
       errorMsg.style.display = 'block';
       btnSubmit.disabled = false;
       btnSubmit.textContent = 'Entrar';
     } else {
-      window.location.href = import.meta.env.BASE_URL + 'admin/';
+      location.href = destino();
     }
   });
 </script>
@@ -78,7 +101,7 @@ const base = import.meta.env.BASE_URL;
   }
 
   .login-card {
-    background: #fff;
+    background: var(--surface);
     border-radius: 1rem;
     box-shadow: 0 20px 40px rgba(0,0,0,.2);
     padding: 2rem;
@@ -92,19 +115,21 @@ const base = import.meta.env.BASE_URL;
   }
 
   .login-icon {
-    font-size: 2.5rem;
-    margin-bottom: .5rem;
+    display: block;
+    margin: 0 auto .75rem;
+    border-radius: 1rem;
+    box-shadow: 0 6px 18px rgba(79,70,229,.35);
   }
 
   .login-header h1 {
     font-size: 1.35rem;
     font-weight: 700;
-    color: #1e293b;
+    color: var(--text);
   }
 
   .login-header p {
     font-size: .875rem;
-    color: #64748b;
+    color: var(--text-muted);
     margin-top: .25rem;
   }
 </style>

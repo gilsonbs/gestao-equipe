@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
-<AdminLayout title="Avisos" active="avisos">
+<AdminLayout title="Avisos" active="avisos" papel="gestor">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--sp-4);flex-wrap:wrap;gap:var(--sp-2)">
     <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
       <button class="btn btn-ghost btn-sm filter-btn active" data-filtro="">Todos</button>
@@ -88,6 +88,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </AdminLayout>
 
 <script>
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import { supabase } from '../../lib/supabase';
   import { formatarData } from '../../lib/dates';
   import { renderMd } from '../../lib/markdown';
@@ -101,10 +104,6 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     urgente: { label: 'Urgente',     badge: 'badge-danger' },
   };
 
-  function escapeHtml(s: string) {
-    return s.replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-  }
 
   async function load() {
     let query = supabase
@@ -143,8 +142,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         </td>
         <td data-label="Validade">${a.data_expiracao ? formatarData(a.data_expiracao) : 'Sem prazo'}</td>
         <td data-label="Ações" class="cell-actions">
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="editAviso('${a.id}')" aria-label="Editar">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon" onclick="delAviso('${a.id}')" aria-label="Excluir">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-acao="editAviso" data-id="${escapeHtml(a.id)}" aria-label="Editar">✏️</button>
+          <button class="btn btn-danger btn-sm btn-icon" data-acao="delAviso" data-id="${escapeHtml(a.id)}" aria-label="Excluir">🗑️</button>
         </td>
       </tr>`;
     }).join('');
@@ -193,9 +192,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   document.getElementById('modal-close')?.addEventListener('click', closeModal);
   document.getElementById('btn-cancel')?.addEventListener('click', closeModal);
 
-  (window as any).editAviso = async (id: string) => {
+  const editAviso = async (id: string) => {
     const { data, error } = await supabase.from('avisos').select('*').eq('id', id).single();
-    if (error || !data) { alert('Não foi possível carregar o aviso.'); return; }
+    if (error || !data) { toast('Não foi possível carregar o aviso.', 'erro'); return; }
     editingId = id;
     document.getElementById('modal-title')!.textContent = 'Editar Aviso';
     document.getElementById('btn-save')!.textContent = 'Salvar';
@@ -209,10 +208,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     openModal();
   };
 
-  (window as any).delAviso = async (id: string) => {
+  const delAviso = async (id: string) => {
     if (!confirm('Excluir este aviso? Ele sai também do histórico.')) return;
     const { error } = await supabase.from('avisos').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir o aviso: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir o aviso: ' + textoErro(error), 'erro'); return; }
     load();
   };
 
@@ -248,9 +247,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   });
 
   load();
+
+  registrarAcoes({
+    delAviso: el => delAviso(el.dataset.id!),
+    editAviso: el => editAviso(el.dataset.id!),
+  });
 </script>
 
-<style>
+<style is:global>
   .filter-btn.active {
     background: var(--accent);
     color: #fff;
@@ -269,7 +273,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     background: var(--slate-100);
     padding: 1px 4px;
     border-radius: 3px;
-    color: var(--slate-700);
+    color: var(--text-soft);
     font-size: .75rem;
   }
 </style>

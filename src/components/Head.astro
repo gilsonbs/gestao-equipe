@@ -1,0 +1,42 @@
+---
+/**
+ * <head> comum a todas as páginas: meta, ícones, manifesto do app (PWA),
+ * tema claro/escuro e registro do service worker.
+ */
+interface Props {
+  title: string;
+  description?: string;
+}
+const { title, description = 'Painel da equipe: avisos, folgas, escala, metas e vendas.' } = Astro.props;
+const base = import.meta.env.BASE_URL;
+---
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="description" content={description} />
+<meta name="theme-color" content="#1e1b4b" />
+<meta name="color-scheme" content="light dark" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Equipe" />
+<meta name="robots" content="noindex" />
+<title>{title}</title>
+<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+<link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
+<link rel="manifest" href={`${base}manifest.webmanifest`} />
+
+<!-- Aplica o tema antes de pintar a tela, para não piscar claro → escuro. -->
+<script is:inline>
+  (function () {
+    var salvo = null;
+    try { salvo = localStorage.getItem('tema'); } catch (e) {}
+    var escuro = salvo ? salvo === 'escuro' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.tema = escuro ? 'escuro' : 'claro';
+  })();
+</script>
+
+<script is:inline define:vars={{ base }}>
+  if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register(base + 'sw.js', { scope: base }).catch(function () {});
+    });
+  }
+</script>

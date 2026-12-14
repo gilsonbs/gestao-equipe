@@ -1,7 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
-<AdminLayout title="ShiftHub — Gestão de Turnos & Escala" active="escalas">
+<AdminLayout title="ShiftHub — Gestão de Turnos & Escala" active="escalas" papel="gestor">
 
   <!-- Aviso caso a migration 011 ainda não tenha sido executada -->
   <div id="migration-warning" class="alert alert-warning" style="display:none">
@@ -107,28 +107,28 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-shift-title">Alocar Turno</span>
-        <button class="modal-close" id="close-modal-shift">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" id="close-modal-shift">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="shift-id" />
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label">Colaborador *</label>
+            <label class="form-label" for="shift-func">Colaborador *</label>
             <select class="form-control" id="shift-func"></select>
           </div>
           <div class="form-group">
-            <label class="form-label">Data *</label>
+            <label class="form-label" for="shift-date">Data *</label>
             <input class="form-control" type="date" id="shift-date" />
           </div>
         </div>
 
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label">Modelo de Turno *</label>
+            <label class="form-label" for="shift-modelo">Modelo de Turno *</label>
             <select class="form-control" id="shift-modelo"></select>
           </div>
           <div class="form-group">
-            <label class="form-label">Status do Turno</label>
+            <label class="form-label" for="shift-status">Status do Turno</label>
             <select class="form-control" id="shift-status">
               <option value="scheduled">🗓️ Agendado</option>
               <option value="confirmed">✓ Confirmado</option>
@@ -140,7 +140,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         </div>
 
         <div class="form-group" style="margin-bottom:var(--sp-2)">
-          <label class="form-label">Observações / Posto / Justificativa</label>
+          <label class="form-label" for="shift-obs">Observações / Posto / Justificativa</label>
           <textarea class="form-control" id="shift-obs" rows="2" placeholder="Ex: Responsável pelo fechamento do caixa 2, atestado médico entregue..."></textarea>
         </div>
 
@@ -166,7 +166,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal" style="max-width:36rem">
       <div class="modal-header">
         <span class="modal-title">⚙️ Modelos de Turnos Pré-configurados</span>
-        <button class="modal-close" id="close-modal-modelos">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" id="close-modal-modelos">✕</button>
       </div>
       <div class="modal-body">
         <div id="modelos-list" style="margin-bottom:var(--sp-4)"></div>
@@ -175,21 +175,21 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           <input type="hidden" id="mod-id" />
           <div class="grid-2">
             <div class="form-group">
-              <label class="form-label">Nome do Turno *</label>
+              <label class="form-label" for="mod-nome">Nome do Turno *</label>
               <input class="form-control" id="mod-nome" placeholder="Ex: Manhã, Tarde, Fechamento..." />
             </div>
             <div class="form-group">
-              <label class="form-label">Cor Visual</label>
+              <label class="form-label" for="mod-cor">Cor Visual</label>
               <input class="form-control" type="color" id="mod-cor" value="#0284c7" style="padding:4px;height:2.75rem" />
             </div>
           </div>
           <div class="grid-3">
             <div class="form-group">
-              <label class="form-label">Início</label>
+              <label class="form-label" for="mod-inicio">Início</label>
               <input class="form-control" type="time" id="mod-inicio" value="07:00" />
             </div>
             <div class="form-group">
-              <label class="form-label">Fim</label>
+              <label class="form-label" for="mod-fim">Fim</label>
               <input class="form-control" type="time" id="mod-fim" value="15:00" />
             </div>
             <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:8px">
@@ -213,25 +213,25 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title">🔄 Solicitar / Registrar Troca de Turno</span>
-        <button class="modal-close" id="close-modal-swap">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" id="close-modal-swap">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label class="form-label">Turno de Origem (Colaborador A) *</label>
+          <label class="form-label" for="swap-origem-shift">Turno de Origem (Colaborador A) *</label>
           <select class="form-control" id="swap-origem-shift"></select>
         </div>
         <div class="form-group">
-          <label class="form-label">Colaborador Substituto / Destino (Colaborador B) *</label>
+          <label class="form-label" for="swap-target-func">Colaborador Substituto / Destino (Colaborador B) *</label>
           <select class="form-control" id="swap-target-func"></select>
         </div>
         <div class="form-group">
-          <label class="form-label">Turno do Colega para Permuta (Opcional)</label>
+          <label class="form-label" for="swap-target-shift">Turno do Colega para Permuta (Opcional)</label>
           <select class="form-control" id="swap-target-shift">
             <option value="">Apenas cobertura / assumir o turno selecionado</option>
           </select>
         </div>
         <div class="form-group" style="margin-bottom:0">
-          <label class="form-label">Motivo / Justificativa</label>
+          <label class="form-label" for="swap-motivo">Motivo / Justificativa</label>
           <textarea class="form-control" id="swap-motivo" rows="2" placeholder="Ex: Consulta médica, compromisso familiar, troca combinada de domingo..."></textarea>
         </div>
         <div id="swap-error" class="alert alert-danger" style="display:none;margin-top:var(--sp-3);margin-bottom:0"></div>
@@ -248,15 +248,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     <div class="modal">
       <div class="modal-header">
         <span class="modal-title" id="modal-title">Nova Escala</span>
-        <button class="modal-close" onclick="closeModal()">✕</button>
+        <button type="button" class="modal-close" aria-label="Fechar" data-acao="closeModal">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label class="form-label">Nome *</label>
+          <label class="form-label" for="esc-nome">Nome *</label>
           <input class="form-control" type="text" id="esc-nome" placeholder="ex: 6x1, Plantão, 5x2..." />
         </div>
         <div class="form-group">
-          <label class="form-label">Descrição</label>
+          <label class="form-label" for="esc-desc">Descrição</label>
           <textarea class="form-control" id="esc-desc" rows="2" placeholder="Opcional — detalhes da escala" style="font-family:monospace;font-size:.875rem"></textarea>
           <div id="desc-preview" style="display:none;margin-top:var(--sp-2);padding:var(--sp-3);background:var(--slate-50);border-radius:var(--radius);border:1px solid var(--border);font-size:.875rem" class="aviso-md"></div>
         </div>
@@ -281,7 +281,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <div id="esc-error" class="alert alert-danger" style="display:none;margin-top:var(--sp-4);margin-bottom:0"></div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+        <button class="btn btn-ghost" data-acao="closeModal">Cancelar</button>
         <button class="btn btn-primary" id="btn-save">Salvar</button>
       </div>
     </div>
@@ -289,7 +289,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 </AdminLayout>
 
-<style>
+<style is:global>
   :global(.calendar-toggle) { display:flex; align-items:center; gap:6px; font-size:.72rem; color:#5b21b6; background:#f5f3ff; border-radius:6px; padding:5px; margin-top:4px; cursor:pointer; }
   :global(.calendar-toggle input) { accent-color:#7c3aed; width:16px; height:16px; flex-shrink:0; }
 
@@ -316,6 +316,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 </style>
 
 <script>
+  import { escapeHtml } from '../../lib/format';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { textoErro, toast } from '../../lib/ui';
   import {
     supabase,
     type Funcionario,
@@ -349,10 +352,6 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   let calendarioDisponivel = false;
   let selectedPaletteId = ''; // '' = abrir modal; '<modelo_id>' = pintar com 1 clique
 
-  function escapeHtml(s: string) {
-    return String(s ?? '').replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-  }
 
   async function logAuditoria(acao: string, descricao: string, funcionarioId?: string | null, dataRef?: string | null) {
     await supabase.from('historico_escala').insert({
@@ -711,7 +710,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         if (error) {
           input.checked = !checked;
           input.disabled = false;
-          alert('Não foi possível salvar a marcação. Verifique se a migração 014 foi aplicada. ' + error.message);
+          toast('Não foi possível salvar a marcação. Verifique se a migração 014 foi aplicada. ' + textoErro(error), 'erro');
           return;
         }
         const turno = turnosSemana.find(t => t.id === input.dataset.calendarShift);
@@ -774,7 +773,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       : await supabase.from('escala_turnos').insert(payload);
 
     if (error) {
-      alert('Erro ao aplicar turno: ' + error.message);
+      toast('Erro ao aplicar turno: ' + textoErro(error), 'erro');
       return;
     }
     const func = funcionarios.find(f => f.id === funcId);
@@ -945,7 +944,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     const existing = turnosSemana.find(t => t.id === id);
     const { error } = await supabase.from('escala_turnos').delete().eq('id', id);
     if (error) {
-      alert('Erro ao remover turno: ' + error.message);
+      toast('Erro ao remover turno: ' + textoErro(error), 'erro');
       return;
     }
     if (existing) {
@@ -983,7 +982,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .lte('data', prevDays[6].iso);
 
     if (error || !prevShifts || prevShifts.length === 0) {
-      alert('Nenhum turno encontrado na semana anterior para copiar.');
+      toast('Nenhum turno encontrado na semana anterior para copiar.', 'info');
       return;
     }
     if (!confirm(`Copiar ${prevShifts.length} alocações da semana anterior para a semana atual (${formatWeekRangeLabel(weekDays)})?`)) {
@@ -1009,13 +1008,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     }
 
     if (toInsert.length === 0) {
-      alert('Todos os horários correspondentes desta semana já estão preenchidos.');
+      toast('Todos os horários correspondentes desta semana já estão preenchidos.', 'info');
       return;
     }
 
     const { error: insErr } = await supabase.from('escala_turnos').insert(toInsert);
     if (insErr) {
-      alert('Erro ao copiar semana anterior: ' + insErr.message);
+      toast('Erro ao copiar semana anterior: ' + textoErro(insErr), 'erro');
       return;
     }
     await logAuditoria('alocacao', `Copiados ${toInsert.length} turnos da semana anterior para ${formatWeekRangeLabel(weekDays)}`);
@@ -1071,11 +1070,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .eq('status', 'scheduled');
 
     if (error) {
-      alert('Erro ao publicar escala: ' + error.message);
+      toast('Erro ao publicar escala: ' + textoErro(error), 'erro');
       return;
     }
     await logAuditoria('publicacao', `Escala da semana (${formatWeekRangeLabel(weekDays)}) publicada e confirmada.`);
-    alert(`Escala da semana (${formatWeekRangeLabel(weekDays)}) publicada com sucesso!`);
+    toast(`Escala da semana (${formatWeekRangeLabel(weekDays)}) publicada com sucesso!`, 'sucesso');
     await initShiftHub();
   });
 
@@ -1100,8 +1099,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
             <td>${m.eh_folga ? 'FOLGA' : `${formatTimeShort(m.hora_inicio)} às ${formatTimeShort(m.hora_fim)}`}</td>
             <td>${calcShiftHours(m)}h</td>
             <td class="cell-actions">
-              <button class="btn btn-ghost btn-sm" onclick="editModelo('${m.id}')">✏️</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteModelo('${m.id}')">🗑️</button>
+              <button class="btn btn-ghost btn-sm" data-acao="editModelo" data-id="${escapeHtml(m.id)}">✏️</button>
+              <button class="btn btn-danger btn-sm" data-acao="deleteModelo" data-id="${escapeHtml(m.id)}">🗑️</button>
             </td>
           </tr>
         `).join('')}
@@ -1117,7 +1116,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     document.getElementById('modal-modelos')!.style.display = 'none';
   });
 
-  (window as any).editModelo = (id: string) => {
+  const editModelo = (id: string) => {
     const m = modelosMap.get(id);
     if (!m) return;
     (document.getElementById('mod-id') as HTMLInputElement).value = m.id;
@@ -1151,19 +1150,19 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     const hora_fim = (document.getElementById('mod-fim') as HTMLInputElement).value || '00:00';
     const eh_folga = (document.getElementById('mod-folga') as HTMLInputElement).checked;
 
-    if (!nome) { alert('Informe o nome do modelo de turno.'); return; }
+    if (!nome) { toast('Informe o nome do modelo de turno.', 'erro'); return; }
     const payload = { nome, cor, hora_inicio, hora_fim, eh_folga, ativo: true };
     const { error } = id
       ? await supabase.from('modelos_turno').update(payload).eq('id', id)
       : await supabase.from('modelos_turno').insert(payload);
 
-    if (error) { alert('Erro ao salvar modelo: ' + error.message); return; }
+    if (error) { toast('Erro ao salvar modelo: ' + textoErro(error), 'erro'); return; }
     resetModeloForm();
     await initShiftHub();
     renderModelosModal();
   });
 
-  (window as any).deleteModelo = async (id: string) => {
+  const deleteModelo = async (id: string) => {
     if (!confirm('Desativar/excluir este modelo de turno?')) return;
     await supabase.from('modelos_turno').delete().eq('id', id);
     await initShiftHub();
@@ -1233,101 +1232,42 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
               <strong>${escapeHtml(s.alvo?.nome ?? 'Colega')}</strong>
             </span>
           </div>
-          <div style="font-size:.82rem;color:var(--slate-700)">
+          <div style="font-size:.82rem;color:var(--text-soft)">
             📅 Data: <strong>${origData}</strong> · Turno: <strong>${escapeHtml(origDesc)}</strong>${alvoDesc}
           </div>
           ${s.motivo ? `<div style="font-size:.78rem;color:var(--text-muted);margin-top:3px">💬 Motivo: "${escapeHtml(s.motivo)}"</div>` : ''}
         </div>
         ${s.status === 'pending' ? `
           <div style="display:flex;gap:var(--sp-2)">
-            <button class="btn btn-primary btn-sm" onclick="approveSwap('${s.id}')">✓ Aprovar em 1 Clique</button>
-            <button class="btn btn-ghost btn-sm" onclick="rejectSwap('${s.id}')">✕ Recusar</button>
+            <button class="btn btn-primary btn-sm" data-acao="approveSwap" data-id="${escapeHtml(s.id)}">✓ Aprovar em 1 Clique</button>
+            <button class="btn btn-ghost btn-sm" data-acao="rejectSwap" data-id="${escapeHtml(s.id)}">✕ Recusar</button>
           </div>
         ` : ''}
       </div>`;
     }).join('')}</div>`;
   }
 
-  (window as any).approveSwap = async (swapId: string) => {
-    const { data: swap, error } = await supabase
-      .from('trocas_turno')
-      .select(`
-        *,
-        solicitante:funcionarios!trocas_turno_solicitante_id_fkey(nome),
-        alvo:funcionarios!trocas_turno_alvo_funcionario_id_fkey(nome),
-        turno_origem:escala_turnos!trocas_turno_turno_origem_id_fkey(*),
-        turno_alvo:escala_turnos!trocas_turno_turno_alvo_id_fkey(*)
-      `)
-      .eq('id', swapId)
-      .single();
-
-    if (error || !swap || !swap.turno_origem) {
-      alert('Não foi possível localizar os dados da troca.');
+  /**
+   * Aprovação e recusa rodam numa função do banco (migration 015), numa
+   * única transação: se algo falhar, nada muda — antes eram vários updates
+   * soltos e uma falha no meio deixava a escala pela metade.
+   */
+  const approveSwap = async (swapId: string) => {
+    const { error } = await supabase.rpc('aprovar_troca', { p_troca: swapId });
+    if (error) {
+      toast('Não foi possível aprovar a troca: ' + textoErro(error), 'erro');
       return;
     }
-
-    const origem = swap.turno_origem as EscalaTurno;
-    const alvoTurno = swap.turno_alvo as EscalaTurno | null;
-
-    if (alvoTurno) {
-      // Permuta entre os dois turnos (troca os modelos de turno entre os dois registros)
-      await supabase
-        .from('escala_turnos')
-        .update({ modelo_turno_id: alvoTurno.modelo_turno_id, status: 'swapped' })
-        .eq('id', origem.id);
-      await supabase
-        .from('escala_turnos')
-        .update({ modelo_turno_id: origem.modelo_turno_id, status: 'swapped' })
-        .eq('id', alvoTurno.id);
-    } else {
-      // Verificar se o colega destino já possui registro naquele dia
-      const { data: existingTarget } = await supabase
-        .from('escala_turnos')
-        .select('*')
-        .eq('funcionario_id', swap.alvo_funcionario_id)
-        .eq('data', origem.data)
-        .maybeSingle();
-
-      const folgaMod = modelos.find(m => m.eh_folga);
-
-      if (existingTarget) {
-        await supabase
-          .from('escala_turnos')
-          .update({ modelo_turno_id: origem.modelo_turno_id, status: 'swapped' })
-          .eq('id', existingTarget.id);
-        await supabase
-          .from('escala_turnos')
-          .update({ modelo_turno_id: existingTarget.modelo_turno_id ?? folgaMod?.id ?? null, status: 'swapped' })
-          .eq('id', origem.id);
-      } else {
-        await supabase
-          .from('escala_turnos')
-          .update({ funcionario_id: swap.alvo_funcionario_id, status: 'swapped' })
-          .eq('id', origem.id);
-      }
-    }
-
-    await supabase
-      .from('trocas_turno')
-      .update({ status: 'approved', respondido_em: new Date().toISOString() })
-      .eq('id', swapId);
-
-    await logAuditoria(
-      'troca_aprovada',
-      `Troca aprovada entre ${swap.solicitante?.nome ?? 'Colaborador A'} e ${swap.alvo?.nome ?? 'Colaborador B'} no dia ${formatarData(origem.data)}`,
-      swap.solicitante_id,
-      origem.data
-    );
-
+    toast('Troca aprovada e escala atualizada.', 'sucesso');
     await initShiftHub();
   };
 
-  (window as any).rejectSwap = async (swapId: string) => {
-    await supabase
-      .from('trocas_turno')
-      .update({ status: 'rejected', respondido_em: new Date().toISOString() })
-      .eq('id', swapId);
-    await logAuditoria('troca_rejeitada', `Solicitação de troca recusada pelo gestor.`);
+  const rejectSwap = async (swapId: string) => {
+    const { error } = await supabase.rpc('rejeitar_troca', { p_troca: swapId });
+    if (error) {
+      toast('Não foi possível recusar a troca: ' + textoErro(error), 'erro');
+      return;
+    }
     await loadSwaps();
     await loadAuditLog();
   };
@@ -1344,7 +1284,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     });
 
     if (workingShifts.length === 0) {
-      alert('Aloque ao menos um turno na semana atual antes de registrar uma troca.');
+      toast('Aloque ao menos um turno na semana atual antes de registrar uma troca.', 'erro');
       return;
     }
 
@@ -1475,7 +1415,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .order('nome');
 
     if (error) {
-      body.innerHTML = `<div class="alert alert-danger">Erro ao carregar: ${error.message}</div>`;
+      body.innerHTML = `<div class="alert alert-danger">Erro ao carregar: ${escapeHtml(textoErro(error))}</div>`;
       return;
     }
     if (!data || data.length === 0) {
@@ -1497,15 +1437,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
               <span class="badge ${e.ativo ? 'badge-success' : 'badge-neutral'}">${e.ativo ? 'Ativa' : 'Inativa'}</span>
             </td>
             <td data-label="Ações" class="cell-actions">
-              <button class="btn btn-ghost btn-sm btn-icon" onclick="openEdit('${e.id}')" aria-label="Editar">✏️</button>
-              <button class="btn btn-danger btn-sm btn-icon" onclick="deleteEscala('${e.id}')" aria-label="Excluir">🗑️</button>
+              <button class="btn btn-ghost btn-sm btn-icon" data-acao="openEdit" data-id="${escapeHtml(e.id)}" aria-label="Editar">✏️</button>
+              <button class="btn btn-danger btn-sm btn-icon" data-acao="deleteEscala" data-id="${escapeHtml(e.id)}" aria-label="Excluir">🗑️</button>
             </td>
           </tr>`).join('')}
       </tbody>
     </table></div>`;
   }
 
-  (window as any).closeModal = () => {
+  const closeModal = () => {
     document.getElementById('modal')!.style.display = 'none';
     document.getElementById('esc-error')!.style.display = 'none';
     editingId = null;
@@ -1541,16 +1481,16 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     document.getElementById('modal')!.style.display = 'flex';
   }
 
-  (window as any).openEdit = async (id: string) => {
+  const openEdit = async (id: string) => {
     const { data, error } = await supabase.from('escalas').select('*').eq('id', id).single();
-    if (error || !data) { alert('Erro ao carregar escala.'); return; }
+    if (error || !data) { toast('Erro ao carregar escala.', 'erro'); return; }
     openModal(data);
   };
 
-  (window as any).deleteEscala = async (id: string) => {
+  const deleteEscala = async (id: string) => {
     if (!confirm('Excluir esta escala?')) return;
     const { error } = await supabase.from('escalas').delete().eq('id', id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { toast('Erro ao excluir: ' + textoErro(error), 'erro'); return; }
     loadLista();
   };
 
@@ -1581,12 +1521,22 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       errorDiv.style.display = 'block';
       return;
     }
-    (window as any).closeModal();
+    closeModal();
     loadLista();
   });
 
   initShiftHub();
   loadLista();
+
+  registrarAcoes({
+    approveSwap: el => approveSwap(el.dataset.id!),
+    closeModal: () => closeModal(),
+    deleteEscala: el => deleteEscala(el.dataset.id!),
+    deleteModelo: el => deleteModelo(el.dataset.id!),
+    editModelo: el => editModelo(el.dataset.id!),
+    openEdit: el => openEdit(el.dataset.id!),
+    rejectSwap: el => rejectSwap(el.dataset.id!),
+  });
 </script>
 
 
