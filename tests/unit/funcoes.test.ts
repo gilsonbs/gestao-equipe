@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { corDaFuncao } from '../../src/lib/funcoes';
+import { agruparPorFuncao, corDaFuncao, filtrarPorFuncao } from '../../src/lib/funcoes';
 
 describe('corDaFuncao', () => {
   it('reconhece as funções da farmácia ignorando acento, caixa e abreviação', () => {
@@ -36,5 +36,35 @@ describe('corDaFuncao', () => {
     expect(corDaFuncao('Zelador').rotulo).toBe('Zelador');
     expect(corDaFuncao(null).chave).toBe('sem-funcao');
     expect(corDaFuncao('   ').chave).toBe('sem-funcao');
+  });
+});
+
+describe('filtro por função', () => {
+  const equipe = [
+    { nome: 'Ana', cargo: 'Farmacêutica' },
+    { nome: 'Bia', cargo: 'farmaceutico' },
+    { nome: 'Caio', cargo: 'Op. de Caixa' },
+    { nome: 'Davi', cargo: 'Gerente' },
+    { nome: 'Eva', cargo: null },
+  ];
+
+  it('agrupa variações do mesmo cargo e deixa "Sem função" por último', () => {
+    const g = agruparPorFuncao(equipe);
+    expect(g.map((x) => [x.rotulo, x.total])).toEqual([
+      ['Farmacêutico', 2],
+      ['Gerente', 1],
+      ['Operador de Caixa', 1],
+      ['Sem função', 1],
+    ]);
+  });
+
+  it('sem seleção mostra todos', () => {
+    expect(filtrarPorFuncao(equipe, new Set())).toHaveLength(5);
+  });
+
+  it('seleção de uma ou várias funções', () => {
+    expect(filtrarPorFuncao(equipe, new Set(['farmaceutico'])).map((p) => p.nome)).toEqual(['Ana', 'Bia']);
+    expect(filtrarPorFuncao(equipe, new Set(['gerente', 'op-caixa'])).map((p) => p.nome)).toEqual(['Caio', 'Davi']);
+    expect(filtrarPorFuncao(equipe, new Set(['sem-funcao'])).map((p) => p.nome)).toEqual(['Eva']);
   });
 });

@@ -1008,6 +1008,25 @@ tbody tr:hover td { background: var(--slate-50); }
   border-radius: 50%;
   flex-shrink: 0;
 }
+.shifthub-funcoes {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+.shifthub-funcoes-titulo {
+  font-size: .75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.shifthub-funcoes-total {
+  font-size: .7rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
 
 /* Matriz Semanal (Eixo Y = Colaboradores, Eixo X = Dias Seg..Dom) */
 .shifthub-matrix-wrap {

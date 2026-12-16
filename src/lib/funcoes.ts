@@ -42,3 +42,27 @@ export function corDaFuncao(cargo: string | null | undefined): CorFuncao {
   if (achada) return { chave: achada.chave, rotulo: achada.rotulo, cor: achada.cor };
   return { chave: `outro-${texto}`, rotulo: (cargo ?? '').trim(), cor: EXTRAS[hash(texto) % EXTRAS.length] };
 }
+
+export type GrupoFuncao = CorFuncao & { total: number };
+
+/** Funções presentes na lista, com a quantidade de pessoas; "Sem função" por último. */
+export function agruparPorFuncao(pessoas: ReadonlyArray<{ cargo: string | null }>): GrupoFuncao[] {
+  const grupos = new Map<string, GrupoFuncao>();
+  for (const p of pessoas) {
+    const fn = corDaFuncao(p.cargo);
+    const atual = grupos.get(fn.chave);
+    if (atual) atual.total++;
+    else grupos.set(fn.chave, { ...fn, total: 1 });
+  }
+  return [...grupos.values()].sort(
+    (a, b) =>
+      Number(a.chave === 'sem-funcao') - Number(b.chave === 'sem-funcao') ||
+      a.rotulo.localeCompare(b.rotulo, 'pt-BR'),
+  );
+}
+
+/** Filtra por função. Nenhuma função selecionada = todas. */
+export function filtrarPorFuncao<T extends { cargo: string | null }>(pessoas: T[], selecionadas: ReadonlySet<string>): T[] {
+  if (selecionadas.size === 0) return pessoas;
+  return pessoas.filter((p) => selecionadas.has(corDaFuncao(p.cargo).chave));
+}
