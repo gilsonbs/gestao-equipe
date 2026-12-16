@@ -580,6 +580,12 @@ tbody tr:hover td { background: var(--slate-50); }
 .cal-nome.folga   { background: var(--warning-soft); color: var(--warning); border-left: 3px solid var(--warning); }
 .cal-nome.ferias  { background: var(--info-soft);    color: var(--info); border-left: 3px solid var(--info); }
 .cal-nome.horario { background: #ede9fe; color: #5b21b6; border-left: 3px solid #8b5cf6; }
+/* Cor da função (--fn) vence a cor do tipo; o tipo continua escrito no rótulo "(Folga)". */
+.cal-nome.com-funcao {
+  background: color-mix(in srgb, var(--fn) 16%, transparent);
+  color: color-mix(in srgb, var(--fn) 62%, var(--text));
+  border-left: 3px solid var(--fn);
+}
 .cal-nome-texto   { font-weight: 600; font-size: .68rem; }
 .cal-nome-tipo    { font-weight: 500; font-size: .62rem; opacity: .9; }
 .cal-nome-obs     { font-size: .62rem; font-style: italic; opacity: .95; word-break: break-word; }
@@ -621,6 +627,7 @@ tbody tr:hover td { background: var(--slate-50); }
   .cal-nome.folga   { background: var(--warning); }
   .cal-nome.ferias  { background: var(--info); }
   .cal-nome.horario { background: #8b5cf6; }
+  .cal-nome.com-funcao { background: var(--fn); }
   .cal-dica-toque { display: block; }
 }
 
