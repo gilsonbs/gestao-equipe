@@ -1586,3 +1586,7 @@ tbody tr:hover td { background: var(--slate-50); }
   #print-escala .print-legenda span { display: inline-flex; align-items: center; gap: 1.5mm; }
   #print-escala .print-legenda i { width: 3mm; height: 3mm; border-radius: 50%; display: inline-block; }
 }
+
+/* Página nomeada: a folha da escala é sempre paisagem, mesmo em páginas com @page retrato próprio. */
+@page escala { size: A4 landscape; margin: 10mm; }
+@media print { #print-escala { page: escala; } }
