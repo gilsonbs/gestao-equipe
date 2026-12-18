@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { montarHtmlImpressao } from '../../src/lib/impressao';
+import { escalaPublicaParaImpressao, montarHtmlImpressao } from '../../src/lib/impressao';
 import { getWeekDays } from '../../src/lib/shifthub';
-import type { EscalaTurno, Funcionario, ModeloTurno } from '../../src/lib/supabase';
+import type { EscalaPublica, EscalaTurno, Funcionario, ModeloTurno } from '../../src/lib/supabase';
 
 const segunda = new Date(2026, 11, 14); // 14/12/2026 (segunda-feira)
 const dias = getWeekDays(segunda);
@@ -60,5 +60,23 @@ describe('montarHtmlImpressao', () => {
   it('sem colaboradores mostra aviso em vez de tabela vazia', () => {
     const html = montarHtmlImpressao({ ...base, funcionarios: [], turnos: [], funcoesSelecionadas: new Set() });
     expect(html).toContain('Nenhum colaborador para imprimir.');
+  });
+});
+
+describe('escalaPublicaParaImpressao', () => {
+  const linhas: EscalaPublica[] = [
+    { data: dias[0].iso, funcionario_id: '1', nome: 'Ana', cargo: 'Farmacêutica', turno: 'Manhã', hora_inicio: '07:00', hora_fim: '15:24', cor: '#0284c7', eh_folga: false },
+    { data: dias[1].iso, funcionario_id: '1', nome: 'Ana', cargo: 'Farmacêutica', turno: 'Folga', hora_inicio: '00:00', hora_fim: '00:00', cor: '#64748b', eh_folga: true },
+    { data: dias[0].iso, funcionario_id: '2', nome: 'Caio', cargo: null, turno: 'Manhã', hora_inicio: '07:00', hora_fim: '15:24', cor: '#0284c7', eh_folga: false },
+  ];
+
+  it('converte a view pública e gera a mesma folha', () => {
+    const conv = escalaPublicaParaImpressao(linhas);
+    expect(conv.funcionarios.map((f) => f.nome)).toEqual(['Ana', 'Caio']);
+    expect(conv.modelos.size).toBe(2); // Manhã (compartilhado) e Folga
+    const html = montarHtmlImpressao({ ...base, ...conv, funcoesSelecionadas: new Set() });
+    expect(html).toContain('07h – 15h24');
+    expect(html).toContain('class="p-folga"');
+    expect(html).toContain('Sem função');
   });
 });

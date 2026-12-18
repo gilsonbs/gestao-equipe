@@ -1,4 +1,4 @@
-import type { EscalaTurno, Funcionario, ModeloTurno } from './supabase';
+import type { EscalaPublica, EscalaTurno, Funcionario, ModeloTurno } from './supabase';
 import { formatTimeShort, formatWeekRangeLabel, type WeekDayInfo } from './shifthub';
 import { agruparPorFuncao, corDaFuncao, filtrarPorFuncao } from './funcoes';
 import { escapeHtml as h } from './format';
@@ -70,4 +70,66 @@ export function montarHtmlImpressao(d: DadosImpressao): string {
       <div>${h(d.geradoEm)}</div>
     </footer>
   </section>`;
+}
+
+/**
+ * Converte as linhas da view pública da escala (publico_escala) para o formato da folha impressa.
+ * Cada combinação de turno/horário vira um "modelo" próprio, já que a view não traz o id do modelo.
+ */
+export function escalaPublicaParaImpressao(linhas: EscalaPublica[]): Pick<DadosImpressao, 'funcionarios' | 'turnos' | 'modelos'> {
+  const funcionarios = new Map<string, Funcionario>();
+  const modelos = new Map<string, ModeloTurno>();
+  const turnos: EscalaTurno[] = [];
+  for (const l of linhas) {
+    if (!funcionarios.has(l.funcionario_id)) {
+      funcionarios.set(l.funcionario_id, { id: l.funcionario_id, nome: l.nome, cargo: l.cargo, ativo: true } as Funcionario);
+    }
+    const modeloId = `${l.turno}|${l.hora_inicio}|${l.hora_fim}|${l.eh_folga}`;
+    if (!modelos.has(modeloId)) {
+      modelos.set(modeloId, {
+        id: modeloId,
+        nome: l.turno,
+        hora_inicio: l.hora_inicio,
+        hora_fim: l.hora_fim,
+        cor: l.cor,
+        eh_folga: l.eh_folga,
+        ativo: true,
+      });
+    }
+    turnos.push({
+      id: `${l.funcionario_id}_${l.data}`,
+      funcionario_id: l.funcionario_id,
+      modelo_turno_id: modeloId,
+      data: l.data,
+      observacao: null,
+      status: 'scheduled',
+      publicado: true,
+    });
+  }
+  return { funcionarios: [...funcionarios.values()], turnos, modelos };
+}
+
+/** Texto "Impresso em dd/mm/aaaa às hh:mm" no horário de São Paulo. */
+export function textoImpressoEm(agora: Date = new Date()): string {
+  const fuso = { timeZone: 'America/Sao_Paulo' } as const;
+  return `Impresso em ${agora.toLocaleDateString('pt-BR', fuso)} às ${agora.toLocaleTimeString('pt-BR', { ...fuso, hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** Coloca a folha na página, esconde o resto só na impressão e abre o diálogo de impressão. */
+export function abrirImpressao(html: string): void {
+  document.getElementById('print-escala')?.remove();
+  const folha = document.createElement('div');
+  folha.id = 'print-escala';
+  folha.innerHTML = html;
+  document.body.appendChild(folha);
+  document.body.classList.add('imprimindo-escala');
+  window.addEventListener(
+    'afterprint',
+    () => {
+      folha.remove();
+      document.body.classList.remove('imprimindo-escala');
+    },
+    { once: true },
+  );
+  window.print();
 }

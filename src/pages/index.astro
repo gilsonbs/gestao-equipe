@@ -122,6 +122,7 @@ const base = import.meta.env.BASE_URL;
         <span id="semana-label" style="font-size:.8rem;color:var(--text-muted);min-width:9rem;text-align:center"></span>
         <button type="button" class="btn btn-ghost btn-sm" id="semana-prox" aria-label="Próxima semana">›</button>
         <button type="button" class="btn btn-ghost btn-sm" id="semana-hoje">Hoje</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="semana-imprimir" title="Imprimir a escala desta semana" disabled>🖨️ Imprimir</button>
       </div>
     </div>
     <div class="card-body" id="escala-semana-body" style="padding:0">
@@ -267,6 +268,7 @@ const base = import.meta.env.BASE_URL;
   import { blocoErro } from '../lib/ui';
   import { iniciarTema } from '../lib/tema';
   import { corDaFuncao } from '../lib/funcoes';
+  import { abrirImpressao, escalaPublicaParaImpressao, montarHtmlImpressao, textoImpressoEm } from '../lib/impressao';
 
   const TIPOS_AVISO: Record<string, { classe: string; icone: string; rotulo: string }> = {
     info:    { classe: 'aviso-info',    icone: 'ℹ️', rotulo: 'Informativo' },
@@ -750,6 +752,8 @@ const base = import.meta.env.BASE_URL;
 
   // ===== ESCALA DA SEMANA =====
   let segunda = getMonday(new Date());
+  let escalaDaSemana: EscalaPublica[] = [];
+  let diasDaSemana: ReturnType<typeof getWeekDays> = [];
 
   async function loadEscalaSemana() {
     const section = document.getElementById('escala-semana-section') as HTMLElement;
@@ -766,6 +770,9 @@ const base = import.meta.env.BASE_URL;
     section.hidden = false;
 
     const turnos = (data ?? []) as EscalaPublica[];
+    escalaDaSemana = turnos;
+    diasDaSemana = dias;
+    (document.getElementById('semana-imprimir') as HTMLButtonElement).disabled = turnos.length === 0;
     if (turnos.length === 0) {
       body.innerHTML = '<div class="empty"><div class="empty-icon" aria-hidden="true">🗓️</div>Nenhuma escala publicada para esta semana</div>';
       return;
@@ -806,6 +813,15 @@ const base = import.meta.env.BASE_URL;
   document.getElementById('semana-ant')?.addEventListener('click', () => mudarSemana(-7));
   document.getElementById('semana-prox')?.addEventListener('click', () => mudarSemana(7));
   document.getElementById('semana-hoje')?.addEventListener('click', () => { segunda = getMonday(new Date()); loadEscalaSemana(); });
+  document.getElementById('semana-imprimir')?.addEventListener('click', () => {
+    if (escalaDaSemana.length === 0) return;
+    abrirImpressao(montarHtmlImpressao({
+      dias: diasDaSemana,
+      ...escalaPublicaParaImpressao(escalaDaSemana),
+      funcoesSelecionadas: new Set(),
+      geradoEm: textoImpressoEm(),
+    }));
+  });
 
   // ===== VENDAS POR FUNCIONÁRIO =====
   async function loadVendas() {
