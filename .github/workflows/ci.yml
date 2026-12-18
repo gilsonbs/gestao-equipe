@@ -55,5 +55,5 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Instala schema.sql, reaplica 015/016 e testa permissões
+      - name: Instala schema.sql, reaplica 015/016/017 e testa permissões
         run: ./tests/sql/rodar.sh

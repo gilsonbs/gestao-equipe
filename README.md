@@ -162,6 +162,7 @@ A partir daí, todo push na `main` dispara build e publicação.
 | Tabela | Guarda |
 |---|---|
 | `avisos` | Recados para a equipe, exibidos no dashboard |
+| `ocorrencias` | Ocorrências, transferências, notas de devolução e comunicações, com andamento |
 | `funcionarios` | Nome, cargo, data de nascimento, ativo/inativo |
 | `metas` | Meta mensal pactuada por funcionário |
 | `vendas_funcionario` | Valor efetivamente vendido por funcionário no mês |
@@ -194,6 +195,19 @@ realizado é a **soma** dos registros do período.
 Ao contrário das metas por funcionário, `metas_loja` tem `UNIQUE(mes, ano)`:
 existe uma única meta de loja por mês, e redefini-la sobrescreve a anterior.
 
+## Ocorrências
+
+A tela **Ocorrências** do admin reúne ocorrências da equipe e da loja,
+transferências, notas de devolução e comunicações. Cada registro fica
+**aberto**, **em andamento**, **feito** ou **devolvido**, e nada é apagado.
+
+O gestor vê e altera tudo. O operador registra (menos orientação/advertência),
+vê só o que ele mesmo registrou e muda o andamento de transferências, notas
+de devolução e comunicações. Por LGPD, "indisponível" não aceita texto, e os
+demais campos não devem receber motivo médico.
+
+Requer a migration `017-ocorrencias.sql`.
+
 ## Avisos
 
 O admin publica recados em **Avisos**, e eles aparecem no topo do dashboard.
@@ -220,6 +234,7 @@ src/
 │   ├── dates.ts                Datas sempre no fuso local (nunca UTC)
 │   ├── format.ts               escapeHtml, moeda, números e meses
 │   ├── ranking.ts / ritmo.ts   Regras do ranking e da projeção de vendas
+│   ├── ocorrencias.ts          Regras do painel de ocorrências
 │   ├── csv.ts                  Leitura (Excel BR) e geração de CSV
 │   ├── acoes.ts                Delegação de cliques (data-acao)
 │   └── ui.ts                   Toasts e mensagens de erro amigáveis

@@ -31,7 +31,8 @@ WITH checagens(versao, descricao, aplicada) AS (
         WHERE table_schema = 'public' AND table_name = 'escala_turnos' AND column_name = 'exibir_calendario')),
     ('015', 'perfis gestor/operador e views públicas', to_regclass('public.perfis') IS NOT NULL),
     ('016', 'leitura anônima fechada',   NOT EXISTS (SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public' AND tablename = 'funcionarios' AND policyname = 'Leitura pública - funcionarios'))
+        WHERE schemaname = 'public' AND tablename = 'funcionarios' AND policyname = 'Leitura pública - funcionarios')),
+    ('017', 'painel de ocorrências',     to_regclass('public.ocorrencias') IS NOT NULL)
 )
 SELECT
   versao,

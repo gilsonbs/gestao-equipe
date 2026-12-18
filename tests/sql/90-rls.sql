@@ -147,4 +147,67 @@ SELECT pg_temp.ok(EXISTS (SELECT 1 FROM public.publico_escala
   'publico_escala mostra turno publicado');
 RESET ROLE;
 
+-- ---------- Ocorrências ----------
+SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.ocorrencias'::regclass),
+  'ocorrencias tem RLS ligada');
+SELECT pg_temp.ok(NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity),
+  'todas as tabelas do schema public têm RLS');
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false),
+       set_config('request.jwt.claim.role', 'authenticated', false);
+INSERT INTO public.ocorrencias (id, tipo, funcionario_id, data, descricao)
+VALUES ('50000000-0000-0000-0000-000000000001', 'orientacao', '20000000-0000-0000-0000-000000000001', '2030-02-01', 'x');
+SELECT pg_temp.ok(true, 'gestor registra orientação');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+INSERT INTO public.ocorrencias (id, tipo, data, contato, meio, descricao, criado_por)
+VALUES ('50000000-0000-0000-0000-000000000002', 'comunicacao', '2030-02-02', 'Fulano', 'telefone', 'recado',
+        '00000000-0000-0000-0000-0000000000a1');
+INSERT INTO public.ocorrencias (id, tipo, data, descricao)
+VALUES ('50000000-0000-0000-0000-000000000003', 'problema', '2030-02-02', 'balança');
+SELECT pg_temp.ok((SELECT criado_por FROM public.ocorrencias WHERE id = '50000000-0000-0000-0000-000000000002')
+  = '00000000-0000-0000-0000-0000000000b2', 'autor é sempre quem está logado');
+SELECT pg_temp.ok((SELECT count(*) FROM public.ocorrencias) = 2, 'operador vê só o que ele registrou');
+SELECT pg_temp.falha($$INSERT INTO public.ocorrencias (tipo, data, descricao) VALUES ('orientacao', '2030-02-02', 'x')$$,
+  'operador não registra orientação');
+UPDATE public.ocorrencias SET situacao = 'andamento', providencia = 'retornar'
+  WHERE id = '50000000-0000-0000-0000-000000000002';
+SELECT pg_temp.ok((SELECT situacao FROM public.ocorrencias WHERE id = '50000000-0000-0000-0000-000000000002') = 'andamento',
+  'operador muda a situação de comunicação');
+SELECT pg_temp.falha($$UPDATE public.ocorrencias SET descricao = 'outra'
+  WHERE id = '50000000-0000-0000-0000-000000000002'$$, 'operador não reescreve o registro');
+UPDATE public.ocorrencias SET situacao = 'feito' WHERE id = '50000000-0000-0000-0000-000000000003';
+SELECT pg_temp.ok((SELECT situacao FROM public.ocorrencias WHERE id = '50000000-0000-0000-0000-000000000003') = 'aberta',
+  'operador não altera ocorrência de outro tipo');
+SELECT pg_temp.falha($$DELETE FROM public.ocorrencias$$, 'operador não apaga');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.ocorrencias) = 3, 'gestor vê tudo');
+UPDATE public.ocorrencias SET situacao = 'devolvida', descricao = 'corrigida'
+  WHERE id = '50000000-0000-0000-0000-000000000002';
+SELECT pg_temp.ok((SELECT descricao FROM public.ocorrencias WHERE id = '50000000-0000-0000-0000-000000000002') = 'corrigida',
+  'gestor altera qualquer registro');
+SELECT pg_temp.falha($$INSERT INTO public.ocorrencias (tipo, data, descricao) VALUES ('indisponivel', '2030-02-03', 'motivo')$$,
+  'indisponível não aceita motivo');
+SELECT pg_temp.falha($$DELETE FROM public.ocorrencias$$, 'gestor não apaga');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c3', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.ocorrencias) = 0, 'login sem perfil não lê ocorrências');
+SELECT pg_temp.falha($$INSERT INTO public.ocorrencias (tipo, data, descricao) VALUES ('problema', '2030-02-02', 'x')$$,
+  'login sem perfil não registra');
+RESET ROLE;
+
+SET ROLE anon;
+SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', 'anon', false);
+SELECT pg_temp.falha('SELECT * FROM public.ocorrencias', 'anônimo não lê ocorrências');
+RESET ROLE;
+
 \echo 'Todos os testes de RLS passaram.'
