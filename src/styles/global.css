@@ -1028,7 +1028,7 @@ tbody tr:hover td { background: var(--slate-50); }
   color: var(--text-muted);
 }
 
-/* Matriz Semanal (Eixo Y = Colaboradores, Eixo X = Dias Seg..Dom) */
+/* Matriz Semanal (Eixo Y = Colaboradores, Eixo X = Dias Dom..Sáb) */
 .shifthub-matrix-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -1557,36 +1557,36 @@ tbody tr:hover td { background: var(--slate-50); }
 #print-escala { display: none; }
 
 @media print {
-  @page { size: A4 landscape; margin: 10mm; }
+  @page { size: A4 portrait; margin: 10mm; }
   body.imprimindo-escala { background: #fff; color: #111; }
   body.imprimindo-escala > *:not(#print-escala) { display: none !important; }
   body.imprimindo-escala #print-escala { display: block; }
   #print-escala, #print-escala * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-  #print-escala { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 9pt; color: #111; }
+  #print-escala { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 8pt; color: #111; }
   #print-escala .print-head { margin-bottom: 6mm; }
   #print-escala .print-head h1 { font-size: 15pt; margin: 0 0 1mm; }
   #print-escala .print-head p { margin: 0; color: #475569; font-size: 10pt; }
   #print-escala .print-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   #print-escala thead { display: table-header-group; }
   #print-escala tr { break-inside: avoid; }
-  #print-escala th, #print-escala td { border: 1px solid #94a3b8; padding: 2mm; vertical-align: top; text-align: center; }
-  #print-escala thead th { background: #e2e8f0; font-size: 9pt; }
+  #print-escala th, #print-escala td { border: 1px solid #94a3b8; padding: 1.3mm; vertical-align: top; text-align: center; }
+  #print-escala thead th { background: #e2e8f0; font-size: 8pt; }
   #print-escala thead th span { font-weight: 400; color: #475569; }
-  #print-escala .p-colab-head, #print-escala .p-colab { width: 34mm; text-align: left; }
+  #print-escala .p-colab-head, #print-escala .p-colab { width: 27mm; text-align: left; }
   #print-escala .p-colab { border-left: 4px solid #64748b; background: #f8fafc; font-weight: 400; }
-  #print-escala .p-colab div { color: #475569; font-size: 8pt; }
+  #print-escala .p-colab div { color: #475569; font-size: 6.5pt; }
   #print-escala .p-turno strong { display: block; }
   #print-escala .p-folga { background: #dcfce7; color: #166534; }
   #print-escala .p-ausente { background: #fee2e2; color: #991b1b; }
   #print-escala .p-vazio { color: #94a3b8; }
-  #print-escala .p-obs { font-size: 7.5pt; font-style: italic; color: #475569; }
+  #print-escala .p-obs { font-size: 6.5pt; font-style: italic; color: #475569; }
   #print-escala .print-foot { display: flex; justify-content: space-between; gap: 6mm; margin-top: 4mm; color: #475569; font-size: 8pt; }
   #print-escala .print-legenda { display: flex; flex-wrap: wrap; gap: 2mm 5mm; }
   #print-escala .print-legenda span { display: inline-flex; align-items: center; gap: 1.5mm; }
   #print-escala .print-legenda i { width: 3mm; height: 3mm; border-radius: 50%; display: inline-block; }
 }
 
-/* Página nomeada: a folha da escala é sempre paisagem, mesmo em páginas com @page retrato próprio. */
-@page escala { size: A4 landscape; margin: 10mm; }
+/* Página nomeada: garante o retrato da folha da escala, mesmo em páginas com @page próprio. */
+@page escala { size: A4 portrait; margin: 10mm; }
 @media print { #print-escala { page: escala; } }

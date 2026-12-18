@@ -264,7 +264,7 @@ const base = import.meta.env.BASE_URL;
   import { obterSessao } from '../lib/auth';
   import { calcularRanking, descreverFormula, normalizarPesos } from '../lib/ranking';
   import { acumuladoDiario, calcularRitmo } from '../lib/ritmo';
-  import { formatTimeShort, formatWeekRangeLabel, getMonday, getWeekDays } from '../lib/shifthub';
+  import { formatTimeShort, formatWeekRangeLabel, getWeekStart, getWeekDays } from '../lib/shifthub';
   import { blocoErro } from '../lib/ui';
   import { iniciarTema } from '../lib/tema';
   import { corDaFuncao } from '../lib/funcoes';
@@ -751,14 +751,14 @@ const base = import.meta.env.BASE_URL;
   });
 
   // ===== ESCALA DA SEMANA =====
-  let segunda = getMonday(new Date());
+  let domingoSemana = getWeekStart(new Date());
   let escalaDaSemana: EscalaPublica[] = [];
   let diasDaSemana: ReturnType<typeof getWeekDays> = [];
 
   async function loadEscalaSemana() {
     const section = document.getElementById('escala-semana-section') as HTMLElement;
     const body = document.getElementById('escala-semana-body')!;
-    const dias = getWeekDays(segunda);
+    const dias = getWeekDays(domingoSemana);
     document.getElementById('semana-label')!.textContent = formatWeekRangeLabel(dias);
 
     const { data, error } = await supabase
@@ -807,12 +807,12 @@ const base = import.meta.env.BASE_URL;
   }
 
   const mudarSemana = (dias: number) => {
-    segunda = new Date(segunda.getFullYear(), segunda.getMonth(), segunda.getDate() + dias);
+    domingoSemana = new Date(domingoSemana.getFullYear(), domingoSemana.getMonth(), domingoSemana.getDate() + dias);
     loadEscalaSemana();
   };
   document.getElementById('semana-ant')?.addEventListener('click', () => mudarSemana(-7));
   document.getElementById('semana-prox')?.addEventListener('click', () => mudarSemana(7));
-  document.getElementById('semana-hoje')?.addEventListener('click', () => { segunda = getMonday(new Date()); loadEscalaSemana(); });
+  document.getElementById('semana-hoje')?.addEventListener('click', () => { domingoSemana = getWeekStart(new Date()); loadEscalaSemana(); });
   document.getElementById('semana-imprimir')?.addEventListener('click', () => {
     if (escalaDaSemana.length === 0) return;
     abrirImpressao(montarHtmlImpressao({

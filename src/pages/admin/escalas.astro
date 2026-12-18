@@ -264,13 +264,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         <div class="form-group">
           <label class="form-label">Dias da Semana</label>
           <div class="dias-check-grid">
+            <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="0"> Dom</label>
             <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="1"> Seg</label>
             <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="2"> Ter</label>
             <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="3"> Qua</label>
             <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="4"> Qui</label>
             <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="5"> Sex</label>
             <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="6"> Sáb</label>
-            <label class="dia-check-label"><input type="checkbox" class="dia-cb" value="0"> Dom</label>
           </div>
         </div>
         <div class="form-group" style="margin-bottom:0">
@@ -329,7 +329,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     type StatusTurno,
   } from '../../lib/supabase';
   import {
-    getMonday,
+    getWeekStart,
     getWeekDays,
     formatWeekRangeLabel,
     formatTimeShort,
@@ -345,8 +345,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   import { abrirImpressao, montarHtmlImpressao, textoImpressoEm } from '../../lib/impressao';
   import { renderMd } from '../../lib/markdown';
 
-  let currentMonday = getMonday(new Date());
-  let weekDays: WeekDayInfo[] = getWeekDays(currentMonday);
+  let currentWeekStart = getWeekStart(new Date());
+  let weekDays: WeekDayInfo[] = getWeekDays(currentWeekStart);
   let funcionarios: Funcionario[] = [];
   let modelos: ModeloTurno[] = [];
   let modelosMap = new Map<string, ModeloTurno>();
@@ -367,12 +367,12 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
   // ===== CARREGAR DADOS PRINCIPAIS =====
   async function initShiftHub() {
-    weekDays = getWeekDays(currentMonday);
+    weekDays = getWeekDays(currentWeekStart);
     document.getElementById('week-range-label')!.textContent = formatWeekRangeLabel(weekDays);
 
-    // Buscar domingo anterior à segunda-feira para validar interjornada de Dom -> Seg
-    const prevSundayDate = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() - 1);
-    const queryStart = toISODate(prevSundayDate);
+    // Busca também o sábado anterior para validar o descanso de Sáb -> Dom
+    const diaAnteriorDate = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() - 1);
+    const queryStart = toISODate(diaAnteriorDate);
     const queryEnd = weekDays[6].iso;
 
     const [funcRes, modRes, turnosRes, calendarioRes] = await Promise.all([
@@ -983,15 +983,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
   // ===== NAVEGAÇÃO SEMANAL E AÇÕES DA BARRA SUPERIOR =====
   document.getElementById('btn-prev-week')?.addEventListener('click', () => {
-    currentMonday = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() - 7);
+    currentWeekStart = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() - 7);
     initShiftHub();
   });
   document.getElementById('btn-next-week')?.addEventListener('click', () => {
-    currentMonday = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + 7);
+    currentWeekStart = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() + 7);
     initShiftHub();
   });
   document.getElementById('btn-today-week')?.addEventListener('click', () => {
-    currentMonday = getMonday(new Date());
+    currentWeekStart = getWeekStart(new Date());
     initShiftHub();
   });
   document.getElementById('btn-novo-turno')?.addEventListener('click', () => openShiftModal());
@@ -1010,7 +1010,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
   // Copiar escala da semana anterior
   document.getElementById('btn-copy-prev')?.addEventListener('click', async () => {
-    const prevMonday = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() - 7);
+    const prevMonday = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() - 7);
     const prevDays = getWeekDays(prevMonday);
     const { data: prevShifts, error } = await supabase
       .from('escala_turnos')
