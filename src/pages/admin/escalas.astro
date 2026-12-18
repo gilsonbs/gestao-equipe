@@ -23,6 +23,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       <button class="btn btn-ghost btn-sm" id="btn-modelos">⚙️ Modelos de Turno</button>
       <button class="btn btn-ghost btn-sm" id="btn-copy-prev" title="Copiar alocação da semana anterior">📋 Copiar Anterior</button>
       <button class="btn btn-secondary btn-sm" id="btn-novo-turno">+ Novo Turno</button>
+      <button class="btn btn-secondary btn-sm" id="btn-imprimir" title="Imprimir só a escala desta semana (respeita o filtro de função)">🖨️ Imprimir semana</button>
       <button class="btn btn-secondary btn-sm" id="btn-exportar-calendario">📅 Exportar seleção para calendário</button>
       <button class="btn btn-primary btn-sm" id="btn-publicar">📢 Publicar Escala</button>
     </div>
@@ -341,6 +342,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   } from '../../lib/shifthub';
   import { formatarData } from '../../lib/dates';
   import { agruparPorFuncao, corDaFuncao, filtrarPorFuncao } from '../../lib/funcoes';
+  import { montarHtmlImpressao } from '../../lib/impressao';
   import { renderMd } from '../../lib/markdown';
 
   let currentMonday = getMonday(new Date());
@@ -993,6 +995,30 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     initShiftHub();
   });
   document.getElementById('btn-novo-turno')?.addEventListener('click', () => openShiftModal());
+
+  // Imprimir só a escala da semana: monta uma folha própria e esconde o resto da página na impressão.
+  document.getElementById('btn-imprimir')?.addEventListener('click', () => {
+    document.getElementById('print-escala')?.remove();
+    const folha = document.createElement('div');
+    folha.id = 'print-escala';
+    const agora = new Date();
+    const fuso = { timeZone: 'America/Sao_Paulo' } as const;
+    folha.innerHTML = montarHtmlImpressao({
+      dias: weekDays,
+      funcionarios,
+      turnos: turnosSemana,
+      modelos: modelosMap,
+      funcoesSelecionadas,
+      geradoEm: `Impresso em ${agora.toLocaleDateString('pt-BR', fuso)} às ${agora.toLocaleTimeString('pt-BR', { ...fuso, hour: '2-digit', minute: '2-digit' })}`,
+    });
+    document.body.appendChild(folha);
+    document.body.classList.add('imprimindo-escala');
+    window.addEventListener('afterprint', () => {
+      folha.remove();
+      document.body.classList.remove('imprimindo-escala');
+    }, { once: true });
+    window.print();
+  });
 
   // Copiar escala da semana anterior
   document.getElementById('btn-copy-prev')?.addEventListener('click', async () => {
