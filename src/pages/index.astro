@@ -266,6 +266,7 @@ const base = import.meta.env.BASE_URL;
   import { formatTimeShort, formatWeekRangeLabel, getMonday, getWeekDays } from '../lib/shifthub';
   import { blocoErro } from '../lib/ui';
   import { iniciarTema } from '../lib/tema';
+  import { corDaFuncao } from '../lib/funcoes';
 
   const TIPOS_AVISO: Record<string, { classe: string; icone: string; rotulo: string }> = {
     info:    { classe: 'aviso-info',    icone: 'ℹ️', rotulo: 'Informativo' },
@@ -624,6 +625,7 @@ const base = import.meta.env.BASE_URL;
 
   // ===== FOLGAS =====
   let folgaFilter = '';
+  let cargoPorFuncionario = new Map<string, string | null>();
   async function loadFolgas() {
     const mes = getMes(); const ano = getAno();
     const { inicio, fim } = intervaloDoMes(mes, ano);
@@ -632,7 +634,14 @@ const base = import.meta.env.BASE_URL;
       .lte('data_inicio', fim).gte('data_fim', inicio)
       .order('data_inicio');
     if (folgaFilter) query = query.eq('tipo', folgaFilter);
-    const { data, error } = await query;
+    // Cargo de cada pessoa, para colorir por função. Se falhar, o calendário segue sem as cores.
+    const [{ data, error }, cargosRes] = await Promise.all([
+      query,
+      supabase.from('publico_funcionarios').select('id, cargo'),
+    ]);
+    cargoPorFuncionario = new Map(
+      ((cargosRes.data ?? []) as Array<{ id: string; cargo: string | null }>).map(f => [f.id, f.cargo]),
+    );
 
     const body = document.getElementById('folgas-body')!;
     if (error) { body.innerHTML = blocoErro('Erro ao carregar folgas', error); return; }
@@ -654,19 +663,26 @@ const base = import.meta.env.BASE_URL;
     return dias;
   }
 
-  type PessoaDia = { nome: string; tipo: string; observacao?: string };
+  type PessoaDia = { nome: string; tipo: string; observacao?: string; funcao: string; cor: string };
 
   function montarCalendario(folgas: FolgaPublica[], mes: number, ano: number) {
     const total = diasNoMes(mes, ano);
     const vaziosNoInicio = new Date(ano, mes - 1, 1).getDay();
 
     const porDia = new Map<number, PessoaDia[]>();
+    const funcoesNoMes = new Map<string, { rotulo: string; cor: string }>();
     for (const f of folgas) {
+      const fn = corDaFuncao(cargoPorFuncionario.get(f.funcionario_id));
+      funcoesNoMes.set(fn.chave, { rotulo: fn.rotulo, cor: fn.cor });
       for (const d of diasOcupados(f, mes, ano, total)) {
         if (!porDia.has(d)) porDia.set(d, []);
-        porDia.get(d)!.push({ nome: f.nome ?? '—', tipo: f.tipo, observacao: f.observacao ?? undefined });
+        porDia.get(d)!.push({ nome: f.nome ?? '—', tipo: f.tipo, observacao: f.observacao ?? undefined, funcao: fn.rotulo, cor: fn.cor });
       }
     }
+    const legendaFuncoes = [...funcoesNoMes.values()]
+      .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+      .map(fn => `<span><span class="cal-ponto" style="background:${h(fn.cor)}"></span> <strong>${h(fn.rotulo)}</strong></span>`)
+      .join('');
 
     const hoje = new Date();
     const ehMesAtual = hoje.getMonth() + 1 === mes && hoje.getFullYear() === ano;
@@ -686,7 +702,7 @@ const base = import.meta.env.BASE_URL;
 
       const nomes = gente.map(g => {
         const rotulo = ROTULO_TIPO[g.tipo] ?? g.tipo;
-        return `<div class="cal-nome ${h(g.tipo)}" title="${h(`${g.nome} (${rotulo})${g.observacao ? ' — ' + g.observacao : ''}`)}">
+        return `<div class="cal-nome com-funcao ${h(g.tipo)}" style="--fn:${h(g.cor)}" title="${h(`${g.nome} · ${g.funcao} (${rotulo})${g.observacao ? ' — ' + g.observacao : ''}`)}">
           <span class="cal-nome-texto">${h(nomeResumido(g.nome))} <span class="cal-nome-tipo">(${rotulo})</span></span>
           ${g.observacao ? `<span class="cal-nome-obs"> · ${h(g.observacao)}</span>` : ''}
         </div>`;
@@ -715,6 +731,7 @@ const base = import.meta.env.BASE_URL;
           <span><span class="cal-ponto ferias"></span> <strong>Férias</strong></span>
           <span><span class="cal-ponto horario"></span> <strong>Mudança de Horário</strong></span>
         </div>
+        <div class="cal-legenda" aria-label="Cores por função">${legendaFuncoes}</div>
       </div>`;
   }
 
@@ -1088,6 +1105,7 @@ const base = import.meta.env.BASE_URL;
     modalBody.innerHTML = gente.map(g => `<div class="modal-item">
         <div style="flex:1;min-width:0">
           <div class="modal-item-nome">${h(g.nome)}</div>
+          <div class="modal-item-funcao"><span class="modal-item-ponto" style="background:${h(g.cor)}"></span>${h(g.funcao)}</div>
           ${g.observacao ? `<div class="modal-item-obs">${h(g.observacao)}</div>` : ''}
         </div>
         <span class="modal-item-badge ${h(g.tipo)}"><span aria-hidden="true">${emoji[g.tipo] ?? ''}</span> ${h(ROTULO_TIPO[g.tipo] ?? g.tipo)}</span>
@@ -1296,6 +1314,8 @@ const base = import.meta.env.BASE_URL;
   .modal-item { display:flex; align-items:flex-start; gap:.6rem; padding:.55rem .7rem; border-radius:.6rem; background:rgba(255,255,255,.07); }
   .modal-item-nome { font-weight:600; font-size:.92rem; color:#f1f5f9; }
   .modal-item-obs { font-size:.82rem; color:#94a3b8; margin-top:.1rem; }
+  .modal-item-funcao { display:flex; align-items:center; gap:.35rem; font-size:.78rem; color:#cbd5e1; margin-top:.1rem; }
+  .modal-item-ponto { width:.6rem; height:.6rem; border-radius:50%; flex:none; }
   .modal-item-badge { font-size:.72rem; padding:.2rem .5rem; border-radius:999px; white-space:nowrap; margin-left:auto; flex-shrink:0; }
   .modal-item-badge.folga { background:#fef9c3; color:#854d0e; border:1px solid #fde68a; }
   .modal-item-badge.ferias { background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; }

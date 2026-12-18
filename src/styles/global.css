@@ -580,6 +580,12 @@ tbody tr:hover td { background: var(--slate-50); }
 .cal-nome.folga   { background: var(--warning-soft); color: var(--warning); border-left: 3px solid var(--warning); }
 .cal-nome.ferias  { background: var(--info-soft);    color: var(--info); border-left: 3px solid var(--info); }
 .cal-nome.horario { background: #ede9fe; color: #5b21b6; border-left: 3px solid #8b5cf6; }
+/* Cor da função (--fn) vence a cor do tipo; o tipo continua escrito no rótulo "(Folga)". */
+.cal-nome.com-funcao {
+  background: color-mix(in srgb, var(--fn) 16%, transparent);
+  color: color-mix(in srgb, var(--fn) 62%, var(--text));
+  border-left: 3px solid var(--fn);
+}
 .cal-nome-texto   { font-weight: 600; font-size: .68rem; }
 .cal-nome-tipo    { font-weight: 500; font-size: .62rem; opacity: .9; }
 .cal-nome-obs     { font-size: .62rem; font-style: italic; opacity: .95; word-break: break-word; }
@@ -621,6 +627,7 @@ tbody tr:hover td { background: var(--slate-50); }
   .cal-nome.folga   { background: var(--warning); }
   .cal-nome.ferias  { background: var(--info); }
   .cal-nome.horario { background: #8b5cf6; }
+  .cal-nome.com-funcao { background: var(--fn); }
   .cal-dica-toque { display: block; }
 }
 
@@ -1000,6 +1007,25 @@ tbody tr:hover td { background: var(--slate-50); }
   height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
+}
+.shifthub-funcoes {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+.shifthub-funcoes-titulo {
+  font-size: .75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.shifthub-funcoes-total {
+  font-size: .7rem;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 /* Matriz Semanal (Eixo Y = Colaboradores, Eixo X = Dias Seg..Dom) */
@@ -1525,4 +1551,38 @@ tbody tr:hover td { background: var(--slate-50); }
 
 @media print {
   :root[data-tema="escuro"] { color-scheme: light; }
+}
+
+/* ---------- Impressão da escala semanal (ShiftHub) ---------- */
+#print-escala { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body.imprimindo-escala { background: #fff; color: #111; }
+  body.imprimindo-escala > *:not(#print-escala) { display: none !important; }
+  body.imprimindo-escala #print-escala { display: block; }
+  #print-escala, #print-escala * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  #print-escala { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 9pt; color: #111; }
+  #print-escala .print-head { margin-bottom: 6mm; }
+  #print-escala .print-head h1 { font-size: 15pt; margin: 0 0 1mm; }
+  #print-escala .print-head p { margin: 0; color: #475569; font-size: 10pt; }
+  #print-escala .print-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  #print-escala thead { display: table-header-group; }
+  #print-escala tr { break-inside: avoid; }
+  #print-escala th, #print-escala td { border: 1px solid #94a3b8; padding: 2mm; vertical-align: top; text-align: center; }
+  #print-escala thead th { background: #e2e8f0; font-size: 9pt; }
+  #print-escala thead th span { font-weight: 400; color: #475569; }
+  #print-escala .p-colab-head, #print-escala .p-colab { width: 34mm; text-align: left; }
+  #print-escala .p-colab { border-left: 4px solid #64748b; background: #f8fafc; font-weight: 400; }
+  #print-escala .p-colab div { color: #475569; font-size: 8pt; }
+  #print-escala .p-turno strong { display: block; }
+  #print-escala .p-folga { background: #dcfce7; color: #166534; }
+  #print-escala .p-ausente { background: #fee2e2; color: #991b1b; }
+  #print-escala .p-vazio { color: #94a3b8; }
+  #print-escala .p-obs { font-size: 7.5pt; font-style: italic; color: #475569; }
+  #print-escala .print-foot { display: flex; justify-content: space-between; gap: 6mm; margin-top: 4mm; color: #475569; font-size: 8pt; }
+  #print-escala .print-legenda { display: flex; flex-wrap: wrap; gap: 2mm 5mm; }
+  #print-escala .print-legenda span { display: inline-flex; align-items: center; gap: 1.5mm; }
+  #print-escala .print-legenda i { width: 3mm; height: 3mm; border-radius: 50%; display: inline-block; }
 }
