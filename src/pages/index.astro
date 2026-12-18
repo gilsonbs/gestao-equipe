@@ -1391,7 +1391,8 @@ const base = import.meta.env.BASE_URL;
 
   /* ========== IMPRESSÃO / EXPORT PDF ========== */
   @media print {
-    @page { size: A4 portrait; margin: 1.5cm 1.2cm; }
+    /* Sem "size": o diálogo deixa escolher Retrato ou Paisagem. */
+    @page { margin: 1.5cm 1.2cm; }
 
     /* Força cores na impressão */
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
