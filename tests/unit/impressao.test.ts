@@ -3,8 +3,8 @@ import { escalaPublicaParaImpressao, montarHtmlImpressao } from '../../src/lib/i
 import { getWeekDays } from '../../src/lib/shifthub';
 import type { EscalaPublica, EscalaTurno, Funcionario, ModeloTurno } from '../../src/lib/supabase';
 
-const segunda = new Date(2026, 11, 14); // 14/12/2026 (segunda-feira)
-const dias = getWeekDays(segunda);
+const domingo = new Date(2026, 11, 13); // 13/12/2026 (domingo)
+const dias = getWeekDays(domingo);
 
 const manha = { id: 'm1', nome: 'Manhã', hora_inicio: '07:00', hora_fim: '15:24', cor: '#0284c7', eh_folga: false, ativo: true } as ModeloTurno;
 const folga = { id: 'f1', nome: 'Folga', hora_inicio: '00:00', hora_fim: '00:00', cor: '#64748b', eh_folga: true, ativo: true } as ModeloTurno;
@@ -23,7 +23,7 @@ describe('montarHtmlImpressao', () => {
   it('mostra título, semana, turnos com horário e folga em destaque', () => {
     const html = montarHtmlImpressao({ ...base, funcionarios: equipe, turnos, funcoesSelecionadas: new Set() });
     expect(html).toContain('Escala semanal');
-    expect(html).toContain('14 a 20 de Dezembro de 2026');
+    expect(html).toContain('13 a 19 de Dezembro de 2026');
     expect(html).toContain('Todas as funções');
     expect(html).toContain('07h – 15h24');
     expect(html).toContain('class="p-folga"');

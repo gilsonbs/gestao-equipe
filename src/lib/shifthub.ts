@@ -89,21 +89,19 @@ export function toISODate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Retorna a segunda-feira da semana da data informada. */
-export function getMonday(d: Date = new Date()): Date {
+/** Retorna o domingo que abre a semana (domingo a sábado) da data informada. */
+export function getWeekStart(d: Date = new Date()): Date {
   const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = copy.getDay(); // 0 (Dom) a 6 (Sáb)
-  const diff = day === 0 ? -6 : 1 - day;
-  copy.setDate(copy.getDate() + diff);
+  copy.setDate(copy.getDate() - copy.getDay()); // getDay(): 0 (Dom) a 6 (Sáb)
   return copy;
 }
 
-/** Gera os 7 dias da semana (Segunda a Domingo) a partir da segunda-feira base. */
-export function getWeekDays(monday: Date): WeekDayInfo[] {
+/** Gera os 7 dias da semana (Domingo a Sábado) a partir do domingo base. */
+export function getWeekDays(inicio: Date): WeekDayInfo[] {
   const hojeIso = toISODate(new Date());
   const days: WeekDayInfo[] = [];
   for (let i = 0; i < 7; i++) {
-    const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const dt = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i);
     const iso = toISODate(dt);
     const dow = dt.getDay();
     days.push({
