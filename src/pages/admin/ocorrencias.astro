@@ -1,0 +1,414 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { SITUACOES, TIPOS } from '../../lib/ocorrencias';
+---
+<AdminLayout title="Ocorrências" active="ocorrencias">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--sp-4);flex-wrap:wrap;gap:var(--sp-2)">
+    <div id="resumo" style="display:flex;gap:var(--sp-2);flex-wrap:wrap" role="group" aria-label="Filtrar por situação"></div>
+    <button type="button" class="btn btn-primary" id="btn-novo">+ Novo registro</button>
+  </div>
+
+  <div class="card" style="margin-bottom:var(--sp-4)">
+    <div class="card-body filtros">
+      <div>
+        <label class="form-label" for="f-tipo">Tipo</label>
+        <select class="form-control" id="f-tipo">
+          <option value="">Todos</option>
+          {Object.entries(TIPOS).map(([v, r]) => <option value={v}>{r}</option>)}
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="f-de">De</label>
+        <input class="form-control" type="date" id="f-de" />
+      </div>
+      <div>
+        <label class="form-label" for="f-ate">Até</label>
+        <input class="form-control" type="date" id="f-ate" />
+      </div>
+      <div>
+        <label class="form-label" for="f-busca">Buscar</label>
+        <input class="form-control" type="search" id="f-busca" placeholder="Nome, produto, nota..." />
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body" style="padding:0">
+      <div class="table-wrap">
+        <table class="table-cards">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Tipo</th>
+              <th>Registro</th>
+              <th>Situação</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="5"><div class="loading"><div class="spinner"></div> Carregando...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal" style="display:none">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <span class="modal-title" id="modal-title">Novo registro</span>
+        <button type="button" class="modal-close" id="modal-close" aria-label="Fechar">✕</button>
+      </div>
+      <form id="form" novalidate>
+        <div class="modal-body">
+          <fieldset id="campos-registro" class="campos">
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label" for="tipo">Tipo *</label>
+                <select class="form-control" id="tipo" name="tipo"></select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="funcionario_id" id="rotulo-colaborador">Colaborador</label>
+                <select class="form-control" id="funcionario_id" name="funcionario_id">
+                  <option value="">Nenhum</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="data">Data *</label>
+                <input class="form-control" type="date" id="data" name="data" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="horario">Horário</label>
+                <input class="form-control" type="time" id="horario" name="horario" />
+              </div>
+            </div>
+
+            <div data-tipos="transferencia">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label" for="loja_origem">Loja de origem *</label>
+                  <input class="form-control" id="loja_origem" name="loja_origem" maxlength="80" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="loja_destino">Loja de destino *</label>
+                  <input class="form-control" id="loja_destino" name="loja_destino" maxlength="80" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="itens">Produtos e quantidades *</label>
+                <textarea class="form-control" id="itens" name="itens" rows="4" placeholder={'2x Nome do produto\n5x Outro produto'}></textarea>
+                <p class="form-hint">Um produto por linha, começando pela quantidade.</p>
+              </div>
+            </div>
+
+            <div data-tipos="devolucao">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label" for="fornecedor">Fornecedor *</label>
+                  <input class="form-control" id="fornecedor" name="fornecedor" maxlength="120" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="valor">Valor (R$)</label>
+                  <input class="form-control" id="valor" name="valor" inputmode="decimal" placeholder="0,00" />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group" data-tipos="transferencia devolucao">
+              <label class="form-label" for="documento" id="rotulo-documento">Número do documento</label>
+              <input class="form-control" id="documento" name="documento" maxlength="60" />
+            </div>
+
+            <div data-tipos="comunicacao">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label" for="contato">Com quem *</label>
+                  <input class="form-control" id="contato" name="contato" maxlength="120" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="meio">Meio *</label>
+                  <select class="form-control" id="meio" name="meio">
+                    <option value="">Selecione...</option>
+                    <option>Telefone</option>
+                    <option>WhatsApp</option>
+                    <option>E-mail</option>
+                    <option>Presencial</option>
+                    <option>Sistema</option>
+                    <option>Outro</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group" id="descricao-wrap">
+              <label class="form-label" for="descricao" id="rotulo-descricao">Descrição *</label>
+              <textarea class="form-control" id="descricao" name="descricao" rows="3" maxlength="500"></textarea>
+              <p class="form-hint">Não escreva diagnóstico, atestado nem outro dado de saúde.</p>
+            </div>
+          </fieldset>
+
+          <p class="alert alert-info" id="aviso-indisponivel" style="display:none">
+            Por privacidade (LGPD), "Indisponível" registra só o fato, sem motivo.
+          </p>
+
+          <div class="form-group">
+            <label class="form-label" for="situacao">Situação</label>
+            <select class="form-control" id="situacao" name="situacao">
+              {Object.entries(SITUACOES).map(([v, s]) => <option value={v}>{s.rotulo}</option>)}
+            </select>
+          </div>
+          <div class="form-group" id="providencia-wrap" style="margin-bottom:0">
+            <label class="form-label" for="providencia">Providência tomada</label>
+            <textarea class="form-control" id="providencia" name="providencia" rows="2" maxlength="500"></textarea>
+          </div>
+          <p class="form-hint" id="autor"></p>
+          <div id="form-error" class="alert alert-danger" role="alert" style="display:none;margin:var(--sp-3) 0 0"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btn-save">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase';
+  import { obterPapel } from '../../lib/auth';
+  import { registrarAcoes } from '../../lib/acoes';
+  import { blocoErro, textoErro, toast } from '../../lib/ui';
+  import { formatarData, hojeISO } from '../../lib/dates';
+  import { brl, h } from '../../lib/format';
+  import {
+    SITUACOES, TIPOS, contarPorSituacao, exigeColaborador, filtrarOcorrencias, montarOcorrencia,
+    podeAtualizarSituacao, textoItens, tiposPermitidos,
+    type FormOcorrencia, type Ocorrencia, type SituacaoOcorrencia, type TipoOcorrencia,
+  } from '../../lib/ocorrencias';
+
+  const el = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
+  const form = el<HTMLFormElement>('form');
+  const tipoSel = el<HTMLSelectElement>('tipo');
+
+  let gestor = false;
+  let lista: Ocorrencia[] = [];
+  let situacaoFiltro = '';
+  let editando: Ocorrencia | null = null;
+
+  async function load() {
+    const { data, error } = await supabase
+      .from('ocorrencias')
+      .select('*, funcionarios(nome)')
+      .order('data', { ascending: false })
+      .order('criado_em', { ascending: false })
+      .limit(1000);
+    if (error) {
+      el('tbody').innerHTML = `<tr><td colspan="5">${blocoErro('Erro ao carregar (a migration 017 já foi aplicada?)', error)}</td></tr>`;
+      return;
+    }
+    lista = (data ?? []) as Ocorrencia[];
+    render();
+  }
+
+  function detalhes(o: Ocorrencia): string {
+    const partes: string[] = [];
+    if (o.funcionarios?.nome) partes.push(`<strong>${h(o.funcionarios.nome)}</strong>`);
+    if (o.tipo === 'transferencia') {
+      partes.push(`${h(o.loja_origem)} → ${h(o.loja_destino)}${o.documento ? ` · doc. ${h(o.documento)}` : ''}`);
+      partes.push(`<span class="pre">${h(textoItens(o.itens))}</span>`);
+    }
+    if (o.tipo === 'devolucao') {
+      partes.push(`Nota ${h(o.documento)} · ${h(o.fornecedor)}${o.valor !== null ? ` · ${h(brl(o.valor))}` : ''}`);
+    }
+    if (o.tipo === 'comunicacao') partes.push(`${h(o.contato)} · ${h(o.meio)}`);
+    if (o.descricao) partes.push(`<span class="pre">${h(o.descricao)}</span>`);
+    if (o.providencia) partes.push(`<span class="muted pre">Providência: ${h(o.providencia)}</span>`);
+    return partes.map(p => `<div>${p}</div>`).join('') || '—';
+  }
+
+  function render() {
+    const semSituacao = filtrarOcorrencias(lista, {
+      tipo: el('f-tipo').value, de: el('f-de').value, ate: el('f-ate').value, busca: el('f-busca').value,
+    });
+    const contagem = contarPorSituacao(semSituacao);
+    const botoes: [string, string, number][] = [
+      ['', 'Todas', semSituacao.length],
+      ...Object.entries(SITUACOES).map(([v, s]): [string, string, number] =>
+        [v, s.rotulo, contagem[v as SituacaoOcorrencia]]),
+    ];
+    el('resumo').innerHTML = botoes.map(([v, rotulo, n]) =>
+      `<button type="button" class="btn btn-sm ${v === situacaoFiltro ? 'btn-primary' : 'btn-ghost'}" aria-pressed="${v === situacaoFiltro}" data-acao="filtrar" data-situacao="${v}">${rotulo} (${n})</button>`,
+    ).join('');
+
+    const visiveis = filtrarOcorrencias(semSituacao, { situacao: situacaoFiltro });
+    if (!visiveis.length) {
+      el('tbody').innerHTML = '<tr><td colspan="5"><div class="empty"><div class="empty-icon" aria-hidden="true">📝</div>Nenhum registro</div></td></tr>';
+      return;
+    }
+
+    el('tbody').innerHTML = visiveis.map(o => {
+      const s = SITUACOES[o.situacao];
+      const pode = podeAtualizarSituacao(o.tipo, gestor);
+      const situacao = pode
+        ? `<select class="form-control situacao-rapida" data-id="${h(o.id)}" aria-label="Situação">${
+            Object.entries(SITUACOES).map(([v, x]) => `<option value="${v}"${v === o.situacao ? ' selected' : ''}>${x.rotulo}</option>`).join('')
+          }</select>`
+        : `<span class="badge ${s.badge}">${s.rotulo}</span>`;
+      return `<tr>
+        <td data-label="Data">${formatarData(o.data)}${o.horario ? `<div class="muted">${h(o.horario.slice(0, 5))}</div>` : ''}</td>
+        <td data-label="Tipo">${h(TIPOS[o.tipo] ?? o.tipo)}</td>
+        <td data-label="Registro" class="cell-block"><div style="text-align:left">${detalhes(o)}</div></td>
+        <td data-label="Situação">${situacao}</td>
+        <td data-label="Ações" class="cell-actions">${pode
+          ? `<button type="button" class="btn btn-ghost btn-sm btn-icon" data-acao="editar" data-id="${h(o.id)}" aria-label="Abrir registro">✏️</button>`
+          : '—'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  /** Mostra só os campos do tipo escolhido. */
+  function ajustarCampos() {
+    const tipo = tipoSel.value as TipoOcorrencia;
+    document.querySelectorAll<HTMLElement>('[data-tipos]').forEach(bloco => {
+      bloco.style.display = bloco.dataset.tipos!.split(' ').includes(tipo) ? '' : 'none';
+    });
+    const indisponivel = tipo === 'indisponivel';
+    el('descricao-wrap').style.display = indisponivel ? 'none' : '';
+    el('providencia-wrap').style.display = indisponivel ? 'none' : '';
+    el('aviso-indisponivel').style.display = indisponivel ? '' : 'none';
+    el('rotulo-colaborador').textContent = exigeColaborador(tipo) ? 'Colaborador *' : 'Colaborador';
+    el('rotulo-descricao').textContent = tipo === 'devolucao' ? 'Motivo da devolução *' : 'Descrição *';
+    el('rotulo-documento').textContent = tipo === 'devolucao' ? 'Número da nota *' : 'Número do documento';
+  }
+
+  function mostrarErro(msg: string) {
+    const caixa = el('form-error');
+    caixa.textContent = msg;
+    caixa.style.display = msg ? 'block' : 'none';
+  }
+
+  function abrir(o: Ocorrencia | null) {
+    editando = o;
+    form.reset();
+    mostrarErro('');
+    tipoSel.innerHTML = tiposPermitidos(gestor).map(t => `<option value="${t}">${TIPOS[t]}</option>`).join('');
+    el('data').value = hojeISO();
+    if (o) {
+      const valores: Record<string, string> = {
+        tipo: o.tipo, situacao: o.situacao, funcionario_id: o.funcionario_id ?? '', data: o.data,
+        horario: o.horario?.slice(0, 5) ?? '', descricao: o.descricao ?? '', providencia: o.providencia ?? '',
+        loja_origem: o.loja_origem ?? '', loja_destino: o.loja_destino ?? '', documento: o.documento ?? '',
+        fornecedor: o.fornecedor ?? '', valor: o.valor === null ? '' : String(o.valor).replace('.', ','),
+        contato: o.contato ?? '', meio: o.meio ?? '', itens: textoItens(o.itens),
+      };
+      // Colaborador que já saiu da equipe continua aparecendo no registro antigo.
+      const colab = el<HTMLSelectElement>('funcionario_id');
+      if (o.funcionario_id && !Array.from(colab.options).some(x => x.value === o.funcionario_id)) {
+        colab.add(new Option(o.funcionarios?.nome ?? 'Colaborador inativo', o.funcionario_id));
+      }
+      for (const [nome, valor] of Object.entries(valores)) el(nome).value = valor;
+    }
+    el('modal-title').textContent = o ? (gestor ? 'Editar registro' : 'Atualizar andamento') : 'Novo registro';
+    el<HTMLFieldSetElement>('campos-registro').disabled = !!o && !gestor;
+    el('autor').textContent = o?.criado_por_nome
+      ? `Registrado por ${o.criado_por_nome} em ${new Date(o.criado_em).toLocaleString('pt-BR')}`
+      : '';
+    ajustarCampos();
+    el('modal').style.display = 'flex';
+    el(o && !gestor ? 'situacao' : 'tipo').focus();
+  }
+
+  function fechar() {
+    el('modal').style.display = 'none';
+    editando = null;
+  }
+
+  /** O update que a RLS barra não dá erro, só não altera nada: conferir o retorno. */
+  async function atualizar(id: string, campos: object): Promise<string | null> {
+    const { data, error } = await supabase.from('ocorrencias').update(campos).eq('id', id).select('id');
+    if (error) return textoErro(error);
+    return data?.length ? null : 'Seu usuário não tem permissão para alterar este registro.';
+  }
+
+  form.addEventListener('submit', async evento => {
+    evento.preventDefault();
+    const botao = el<HTMLButtonElement>('btn-save');
+    mostrarErro('');
+
+    let falha: string | null;
+    botao.disabled = true;
+    try {
+      if (editando && !gestor) {
+        falha = await atualizar(editando.id, {
+          situacao: el('situacao').value,
+          providencia: el('providencia').value.trim() || null,
+        });
+      } else {
+        const valores: Record<string, string> = {};
+        for (const campo of Array.from(form.elements) as HTMLInputElement[]) {
+          if (campo.name) valores[campo.name] = campo.value;
+        }
+        const r = montarOcorrencia(valores as FormOcorrencia);
+        if (r.erro !== null) { mostrarErro(r.erro); return; }
+        if (editando) {
+          falha = await atualizar(editando.id, r.dados);
+        } else {
+          const { error } = await supabase.from('ocorrencias').insert(r.dados);
+          falha = error ? textoErro(error) : null;
+        }
+      }
+    } finally {
+      botao.disabled = false;
+    }
+    if (falha) { mostrarErro('Erro ao salvar: ' + falha); return; }
+    fechar();
+    toast('Registro salvo.', 'sucesso');
+    load();
+  });
+
+  el('tbody').addEventListener('change', async evento => {
+    const sel = evento.target as HTMLSelectElement;
+    if (!sel.classList.contains('situacao-rapida')) return;
+    const falha = await atualizar(sel.dataset.id!, { situacao: sel.value });
+    if (falha) toast('Erro ao mudar a situação: ' + falha, 'erro');
+    load();
+  });
+
+  tipoSel.addEventListener('change', ajustarCampos);
+  ['f-tipo', 'f-de', 'f-ate', 'f-busca'].forEach(id => el(id).addEventListener('input', render));
+  el('btn-novo').addEventListener('click', () => abrir(null));
+  el('modal-close').addEventListener('click', fechar);
+  el('btn-cancel').addEventListener('click', fechar);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+
+  registrarAcoes({
+    filtrar: botao => { situacaoFiltro = botao.dataset.situacao ?? ''; render(); },
+    editar: botao => {
+      const o = lista.find(x => x.id === botao.dataset.id);
+      if (o) abrir(o);
+    },
+  });
+
+  async function iniciar() {
+    gestor = (await obterPapel()) === 'gestor';
+    const { data } = await supabase.from('funcionarios').select('id, nome').eq('ativo', true).order('nome');
+    const colab = el<HTMLSelectElement>('funcionario_id');
+    (data ?? []).forEach(f => colab.add(new Option(f.nome, f.id)));
+    load();
+  }
+  iniciar();
+</script>
+
+<style is:global>
+  .filtros {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: var(--sp-3);
+  }
+  .campos { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .campos:disabled { opacity: .7; }
+  #form { display: contents; }
+  .situacao-rapida { min-width: 9.5rem; }
+  #tbody .pre { white-space: pre-line; overflow-wrap: anywhere; }
+  #tbody .muted { color: var(--text-muted); font-size: .8rem; }
+</style>

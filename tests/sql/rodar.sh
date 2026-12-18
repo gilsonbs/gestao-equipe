@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Testa o banco num Postgres local/CI: instala o schema.sql do zero, reaplica
-# as migrations 015/016 (precisam ser idempotentes) e roda os testes de RLS.
+# as migrations 015/016/017 (precisam ser idempotentes) e roda os testes de RLS.
 #
 #   PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres ./tests/sql/rodar.sh
 set -euo pipefail
@@ -15,6 +15,7 @@ PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 echo "→ schema.sql";              "${PSQL[@]}" -d "$DB" -f schema.sql >/dev/null 2>&1 || { "${PSQL[@]}" -d "$DB" -f schema.sql; exit 1; }
 echo "→ migration 015 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/015-perfis-e-views-publicas.sql >/dev/null 2>&1
 echo "→ migration 016 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/016-fecha-leitura-publica.sql >/dev/null 2>&1
+echo "→ migration 017 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/017-ocorrencias.sql >/dev/null 2>&1
 echo "→ testes de RLS"
 "${PSQL[@]}" -d "$DB" -f tests/sql/90-rls.sql 2>&1 | grep -E 'FALHOU|ERROR|passaram' | tee /tmp/rls.out
 grep -q 'passaram' /tmp/rls.out

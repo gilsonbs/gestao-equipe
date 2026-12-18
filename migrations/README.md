@@ -22,6 +22,7 @@ sem nenhum trecho selecionado.
 | 014 | `014-selecao-calendario.sql` | Seleção de dias para o calendário |
 | 015 | `015-perfis-e-views-publicas.sql` | Papéis gestor/operador, views públicas, troca atômica |
 | 016 | `016-fecha-leitura-publica.sql` | Fecha a leitura anônima de dados pessoais e vendas |
+| 017 | `017-ocorrencias.sql` | Ocorrências, transferências, notas de devolução e comunicações |
 
 ## Em que versão está o meu banco?
 
@@ -42,7 +43,7 @@ ele já corresponde a todas as migrations acima aplicadas.
 
 ## Testes
 
-O CI instala o `schema.sql` num Postgres, reaplica 015 e 016 (elas precisam
+O CI instala o `schema.sql` num Postgres, reaplica 015, 016 e 017 (elas precisam
 poder rodar duas vezes sem erro) e executa `tests/sql/90-rls.sql`, que
 confere o que anônimo, operador e gestor podem ler e escrever. Para rodar
 localmente:
@@ -53,7 +54,7 @@ PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres ./tests/sql/rodar.sh
 
 ## Regras para novas migrations
 
-1. Número seguinte ao último (017, 018…), nunca reaproveitar.
+1. Número seguinte ao último (018, 019…), nunca reaproveitar.
 2. Envolver em `BEGIN; … COMMIT;` e usar `IF NOT EXISTS` / `DROP … IF EXISTS`
    para que reaplicar não quebre nada.
 3. Terminar com `INSERT INTO public.controle_migracoes …`.
