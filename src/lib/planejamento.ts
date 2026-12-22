@@ -39,7 +39,7 @@ export function montar(iso:string,turnos:Entrada[],regs:Registro[],publica=false
 }
 export type Pausa={inicio:number;fim:number};
 export function porHora(d:string,pessoas:Pessoa[],g:Grade,pausas:Map<string,Pausa>){
-  const linhas=[];
+  const linhas:Array<{p:Pessoa;k:string;a:number;b:number;pausa?:Pausa}>=[];
   for(const p of pessoas) for(const delta of [-1,0]){
     const k=p.id+somar(d,delta),m=g.get(k)?.modelo;
     if(!m) continue;
@@ -61,6 +61,11 @@ export function porHora(d:string,pessoas:Pessoa[],g:Grade,pausas:Map<string,Paus
 
 export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[],r:Regras,config:Map<string,Config>){
   const g=new Map(original), dias=doMes(iso), avisos:string[]=[];
+  const usados=new Set<string>();
+  for(const p of pessoas) for(const x of dias){
+    const m=original.get(p.id+x)?.modelo;
+    if(m) usados.add(cargo(p)+':'+m.id);
+  }
   const trabalho=modelos.filter(m=>m.ativo && !m.eh_folga);
   const perf=(p:Perfil)=>['op-loja','op-caixa'].includes(cargo(p));
   const folga=(p:Perfil,d:string)=>g.get(p.id+d)?.tipo==='folga';
@@ -72,7 +77,7 @@ export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[
   const sete=(s:string)=>Array.from({length:7},(_,i)=>somar(s,i));
   const qtd=(p:Perfil,s:string)=>sete(s).filter(d=>folga(p,d)).length;
   const meta=(p:Perfil)=>config.get(p.id)?.domingos??r.domingos;
-  const peso=(p:Perfil,d:string)=>pessoas.filter(q=>folga(q,d)).reduce((n,q)=>n+1+Number(cargo(q)===cargo(p))*5+Number(perf(q)&&perf(p))*40,0);
+  const peso=(p:Perfil,d:string)=>(diaSemana(d)===0?80:0)+pessoas.filter(q=>folga(q,d)).reduce((n,q)=>n+1+Number(cargo(q)===cargo(p))*5+Number(perf(q)&&perf(p))*40,0);
   for(const d of dias) for(const p of livres(d)) if(fixo(p,d)||p.dias_indisponiveis?.includes(diaSemana(d))) marcar(p,d);
   for(const p of pessoas){
     const domingos=dias.filter(d=>!diaSemana(d) && !g.has(p.id+d));
@@ -106,7 +111,7 @@ export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[
         for(const sinal of [-1,1]) for(let j=1;j<=r.sequencia && modelo(somar(d,sinal*j));j++) seq++;
         const antes=modelo(somar(d,-1)),depois=modelo(somar(d,1));
         const opcoes=trabalho.filter(m=>{
-          const usado=pessoas.some(q=>cargo(q)===c && dias.some(x=>original.get(q.id+x)?.modelo?.id===m.id));
+          const usado=usados.has(c+':'+m.id);
           if(!usado && pref!==m.id && !/^(manhã|manha|intermediário|intermediario|tarde|noite|noturno)$/i.test(m.nome.trim())) return false;
           const {a,b}=janela(m);
           return seq<=r.sequencia && b-a<1440 && b-a<=(p.limite_diario??8)*60 &&
