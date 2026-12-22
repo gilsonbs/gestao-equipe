@@ -1,3 +1,4 @@
+import { instalar } from './aplicarEscala';
 import { escapeHtml as esc } from './format';
 import { cargos, faixa, periodo, somar, type Registro, type Regras } from './analiseEscala';
 import { corDaFuncao } from './funcoes';
@@ -110,7 +111,7 @@ function cartao(el:HTMLElement,iso:string,ps:Perfil[],g:Grade){
     });
   };
 }
-export async function planejamento(el:HTMLElement,aba:number,iso:string,ps:Perfil[],ts:Entrada[],regs:Registro[],r:Regras){
+export async function planejamento(el:HTMLElement,aba:number,iso:string,ps:Perfil[],ts:Entrada[],regs:Registro[],r:Regras,uid:string){
   const g=montar(iso,ts,regs,aba===7);
   const ordem=[...cargos.keys()];
   const equipe=[...ps].sort((a,b)=>(ordem.indexOf(cargo(a))+1||99)-(ordem.indexOf(cargo(b))+1||99));
@@ -118,16 +119,19 @@ export async function planejamento(el:HTMLElement,aba:number,iso:string,ps:Perfi
   if(aba===5){el.innerHTML=mensal(iso,equipe,g,r);return}
   if(aba===7) return cartao(el,iso,equipe,g);
   el.textContent='Carregando modelos de turno…';
-  const {data:ms,error}=await supabase.from('modelos_turno').select('*').eq('ativo',true).eq('eh_folga',false).order('hora_inicio');
+  const {data:modelos,error}=await supabase.from('modelos_turno').select('*').eq('ativo',true).order('hora_inicio');
+  const ms=modelos?.filter(m=>!m.eh_folga);
   if(!el.isConnected) return;
-  if(error||!ms?.length){el.textContent='Modelos de trabalho indisponíveis.';return}
+  if(error||!modelos||!ms?.length){el.textContent='Modelos de trabalho indisponíveis.';return}
   el.innerHTML='<p>Rascunho de '+mes(iso)+' · preenche somente lacunas, inclusive em datas passadas. Mantém os registros existentes. Usa as metas da análise, os limites cadastrados e as pausas abaixo. Indisponibilidades viram folgas na proposta. Ao gerar, as preferências e pausas dos modelos ficam salvas neste navegador.</p>'+
     '<form><details><summary>Intervalos por turno · minutos a descontar</summary><p>Informe somente pausas que não contam na carga. O desconto vale para a carga diária e semanal deste rascunho, inclusive turnos existentes do mesmo modelo. Não altera os horários nem a cobertura por horário. Padrão de zero minutos.</p>'+
     tabela(['Modelo','Horário','Pausa (min)'],ms.map(m=>'<tr><th>'+esc(m.nome)+'</th><td>'+esc(m.hora_inicio.slice(0,5)+'–'+m.hora_fim.slice(0,5))+'</td><td><input aria-label="Intervalo de '+esc(m.nome)+'" type="number" required min="0" max="'+(janela(m).b-janela(m).a-1)+'" name="pausa-'+esc(m.id)+'" value="'+((deducoes.get(m.id)??0)<janela(m).b-janela(m).a?deducoes.get(m.id)??0:0)+'"></td></tr>').join(''))+'</details>'+tabela(['Pessoa','Turno preferido','Folga fixa','Domingos'],equipe.map((p,i)=>{
       const c=config.get(p.id);
       return '<tr><th>'+esc(p.nome)+'</th><td><select aria-label="Turno '+esc(p.nome)+'" name="t'+i+'">'+opcao('','Automático')+ms.map(m=>opcao(m.id,m.nome+' '+m.hora_inicio.slice(0,5),c?.preferido===m.id)).join('')+'</select></td><td><select aria-label="Folga '+esc(p.nome)+'" name="f'+i+'">'+opcao('-1','Sem preferência')+dias.map((d,j)=>opcao(String(j),d,c?.fixa===j)).join('')+'</select></td><td><input type="number" required min="0" max="5" aria-label="Domingos '+esc(p.nome)+'" name="d'+i+'" value="'+(c?.domingos??r.domingos)+'"></td></tr>';
     }).join(''))+'<p><button type="submit">Gerar rascunho do mês</button> <button type="submit" value="salvar">Salvar só preferências</button></p></form><div role="status"></div>';
+  const mostrarLote=instalar(el,iso,uid,equipe,ts,regs,modelos,g);
   const form=el.querySelector('form')!,out=el.querySelector<HTMLElement>('[role=status]')!;
+  form.oninput=()=>out.replaceChildren();
   form.onsubmit=ev=>{
     ev.preventDefault();
     const f=new FormData(form);
@@ -139,6 +143,7 @@ export async function planejamento(el:HTMLElement,aba:number,iso:string,ps:Perfi
     const novas=[...result.g.values()].filter(c=>c.novo).length;
     out.innerHTML='<p>✦ '+novas+' sugestões · '+result.avisos.length+' avisos. Escala real intacta. '+result.tentativas+' proposta(s) avaliadas. Primeira proposta com '+result.antes+' avisos. Lacunas restantes: '+result.semTurno+'. Revise horários, semanas parciais e restrições em texto livre. A proposta é aproximada e não garante todas as metas.</p>'+
       (result.avisos.length?'<details><summary>Ver pendências</summary><ul>'+result.avisos.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul></details>':'')+mensal(iso,equipe,result.g,r);
+    mostrarLote(out,result.g,result.avisos.length);
     out.scrollIntoView({block:'nearest'});
   };
 }
