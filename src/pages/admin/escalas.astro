@@ -1,4 +1,5 @@
 ---
+import AnaliseEscala from '../../components/AnaliseEscala.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
 <AdminLayout title="ShiftHub — Gestão de Turnos & Escala" active="escalas" papel="gestor">
@@ -41,6 +42,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   <div id="validations-container"></div>
 
   <section id="equipe-dia" class="section" aria-live="polite"></section>
+
+  <AnaliseEscala />
 
   <!-- Paleta Rápida de Turnos (Clique rápido ou Arrastar para a Grade) -->
   <div class="shifthub-palette" id="shift-palette">
@@ -380,6 +383,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   let versaoSemana = 0;
   async function initShiftHub() {
     const versao = ++versaoSemana;
+    document.getElementById('analise-shift')?.removeAttribute('data-dia');
     seletorDia.disabled = true;
     document.getElementById('equipe-dia')!.textContent = 'Carregando equipe…';
     weekDays = getWeekDays(currentWeekStart);
@@ -530,6 +534,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   }
 
   function renderEquipe(dia: ReturnType<typeof resumoDia>) {
+    document.getElementById('analise-shift')?.setAttribute('data-dia', dia.d.iso);
     const painel = document.getElementById('equipe-dia')!;
     const colunas = Array.from(dia.grupos, ([chave, pessoas]) => {
       const cargo = cargosDia.get(chave) ?? corDaFuncao(funcionarios.find(f => corDaFuncao(f.cargo).chave === chave)?.cargo).rotulo;

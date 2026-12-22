@@ -1,0 +1,129 @@
+<details class="card section" id="analise-shift">
+  <summary>📊 Análise da escala <small>Turnos · Folgas · Simulações</small></summary>
+  <div class="ac-corpo">
+    <nav aria-label="Análises da escala">
+      <button type="button" data-aba="0">Cobertura por turno</button>
+      <button type="button" data-aba="1">Folgas mensais</button>
+      <button type="button" data-aba="2">Sugestões de correção</button>
+      <button type="button" data-aba="3">Ajustar metas</button>
+    </nav>
+    <p id="ac-status" role="status"></p>
+    <div id="ac-view"></div>
+  </div>
+</details>
+<style is:global>
+  #analise-shift { padding:0; margin-block:1rem; min-width:0; overflow:hidden }
+  #analise-shift summary {padding:1rem;cursor:pointer;font-weight:700}
+  #analise-shift small {color:var(--text-muted);font-weight:400;margin-inline:.5rem}
+  #analise-shift .ac-corpo {padding:0 1rem 1rem;font-size:.88rem}
+  #analise-shift nav, #analise-shift .ac-flex {display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+  #analise-shift button,#analise-shift input,#analise-shift select {font:inherit;color:inherit;background:var(--surface,Canvas);border:1px solid var(--border,#cbd5e1);padding:.45rem .65rem;border-radius:.5rem}
+  #analise-shift button {cursor:pointer}
+  #analise-shift button[aria-pressed=true] {color:white;background:#155e75;border-color:#155e75}
+  #analise-shift input {width:5rem}
+  #analise-shift p {margin:.8rem 0;line-height:1.5}
+  #analise-shift .ac-scroll {overflow:auto}
+  #analise-shift table {width:100%;border-collapse:collapse;font-size:.85rem}
+  #analise-shift th,#analise-shift td {text-align:left;border-bottom:1px solid var(--border,#ddd);padding:.6rem;white-space:nowrap}
+  #analise-shift .ac-bad {background:#ffe4e6;color:#9f1239}
+  #analise-shift .ac-ok {background:#dcfce7;color:#166534}
+  #analise-shift .ac-min {background:#fef3c7;color:#854d0e}
+  #analise-shift article {padding:1rem;border:1px solid var(--border,#ddd);border-radius:.7rem;margin-block:.6rem}
+  #analise-shift article summary {padding:.6rem 0;font-weight:500}
+  @media print { #analise-shift {display:none} }
+</style>
+<script>
+  import { supabase } from '../lib/supabase';
+  import { escapeHtml as esc } from '../lib/format';
+  import { analisar, faixa, faixas, padrao, periodo, somar, type Pessoa, type Turno, type Registro } from '../lib/analiseEscala';
+  const root=document.querySelector<HTMLDetailsElement>('#analise-shift')!;
+  const view=root.querySelector<HTMLElement>('#ac-view')!;
+  const status=root.querySelector<HTMLElement>('#ac-status')!;
+  const abas=root.querySelectorAll<HTMLButtonElement>('button[data-aba]');
+  let aba=0, versao=0, iso='', regras=padrao();
+  let pessoas:Pessoa[]=[], turnos:Turno[]=[], registros:Registro[]=[];
+  const curto=(s:string)=>s.slice(5).split('-').reverse().join('/');
+  const tabela=(cab:string[],linhas:string[])=>`<div class="ac-scroll"><table><thead><tr>${cab.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`;
+  const cel=(txt:string,classe='')=>`<td class="${classe}">${esc(txt)}</td>`;
+  function mostrar(){
+    abas.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===aba)));
+    if(!iso) return;
+    const {funcoes,mensal,cobertura,conflitos}=analisar(iso,pessoas,turnos,registros,regras);
+    const {mes,semana}=periodo(iso);
+    const fun=[...funcoes];
+    const titulo=['Dia '+curto(iso),'Mês '+mes.split('-').reverse().join('/'),'Semana de '+curto(semana)+' a '+curto(somar(semana,6)),'Preferências desta sessão'][aba];
+    status.textContent=titulo+' · Equipe ativa completa · Inclui rascunhos';
+    if(aba===0){
+      view.innerHTML=tabela(['Função',...faixas],fun.map(([key,nome])=>'<tr><th scope="row">'+esc(nome)+'</th>'+faixas.map((_,i)=>{
+        const n=cobertura(iso,key,i), min=regras.min[key+i]??0;
+        return !min?cel(String(n)):cel(n+' / '+min+(n<min?' · Falta '+(min-n):n===min?' · Mínimo':' · OK'),n<min?'ac-bad':n===min?'ac-min':'ac-ok');
+      }).join('')+'</tr>'))+'<p>Escalados / mínimo. Sem meta, a célula mostra apenas a quantidade. Cada turno conta na data de início. Confira a classificação dos horários em Ajustar metas.</p>';
+    } else if(aba===1){
+      const semanas=mensal[0]?.semanas??[];
+      view.innerHTML='<p>Folgas e domingos no mês. As colunas semanais incluem domingo a sábado completos. * indica escala incompleta. Férias e faltas não contam como folgas.</p>'+
+      tabela(['Pessoa','Folgas','Domingos',...semanas.map(s=>curto(s.inicio)+'–'+curto(somar(s.inicio,6))),'Dias seguidos¹','M / I / N','Atenção'],mensal.map(p=>{
+        const pares=mensal.filter(q=>q.cargo===p.cargo);
+        const avisos:string[]=[];
+        if(p.domingos<regras.domingos) avisos.push('Domingos pendentes');
+        if(p.semanas.some(s=>s.n<regras.semana && !s.parcial)) avisos.push('Folgas insuficientes');
+        if(p.max>regras.sequencia) avisos.push('Sequência longa');
+        if(p.distribuicao.some((n,i)=>n>Math.min(...pares.map(q=>q.distribuicao[i]))+2)) avisos.push('Rever distribuição');
+        return '<tr><th scope="row">'+esc(p.nome)+'</th>'+cel(String(p.n))+cel(p.domingos+' / '+regras.domingos,p.domingos<regras.domingos?'ac-min':'')+
+          p.semanas.map(s=>cel(String(s.n)+(s.parcial?' *':''),s.n<regras.semana?s.parcial?'ac-min':'ac-bad':'')).join('')+
+          cel(String(p.max),p.max>regras.sequencia?'ac-bad':'')+cel(p.distribuicao.join(' / '))+cel(avisos.join(' · ')||'—')+'</tr>';
+      }))+'<p>¹ Maior sequência observada, com até sete dias extras de cada lado. M / I / N = manhã, intermediário e noite. “Rever distribuição” indica três ou mais turnos a mais em uma faixa que outra pessoa da mesma função. Considere férias e contratos diferentes.</p>';
+    } else if(aba===2){
+      view.innerHTML='<p>Simulações individuais para folgas simultâneas de Loja e Caixa. Nenhuma alteração é gravada. Reavalie após cada edição na grade.</p>'+
+        (conflitos.map(c=>`<article><strong>${curto(c.origem)} · ${c.nomes.length} de folga</strong><p>${esc(c.nomes.join(', '))}</p>${c.opcoes.map(o=>
+          `<details><summary>Simular · ${esc(o.nome)} · mover folga para ${curto(o.destino)}</summary>
+          <p>${esc(o.nome)} trabalharia em ${curto(c.origem)} no turno ${esc(o.turno)} e folgaria em ${curto(o.destino)}.</p>
+          ${tabela(['Dia','Folgas de perfumistas',o.funcao+' · '+o.faixa],[`<tr><th>${curto(c.origem)}</th><td>${c.nomes.length} → ${c.nomes.length-1}</td><td>${o.ganho} → ${o.ganho+1}</td></tr>`,`<tr><th>${curto(o.destino)}</th><td>0 → 1</td><td>${o.antes} → ${o.antes-1}</td></tr>`])}
+          ${c.nomes.length>2?'<p>O conflito diminui, mas ainda exige outra correção.</p>':''}</details>`).join('')||'<p>Nenhuma troca compatível encontrada para os turnos disponíveis.</p>'}</article>`).join('')||'<p>Sem folgas simultâneas de perfumistas nesta semana.</p>')+
+          '<p>Somente turnos agendados da mesma pessoa, semana e mês. Verifica mínimos configurados, domingos, indisponibilidades cadastradas, sequência e descanso de 11 h entre turnos vizinhos. Dias sem escala são desconhecidos. Revise restrições em texto livre antes de editar.</p>';
+    } else {
+      const modelos=new Map(turnos.flatMap(t=>t.modelos_turno && !t.modelos_turno.eh_folga?[[t.modelos_turno.id,t.modelos_turno] as const]:[]));
+      const campo=(id:string,n:number,label:string,max=99,min=0)=>`<input type="number" required min="${min}" max="${max}" aria-label="${esc(label)}" name="${esc(id)}" value="${n}"/>`;
+      view.innerHTML=`<form><p>As metas valem apenas para esta análise até recarregar a página. Zero desativa o mínimo.</p>
+      <div class="ac-flex"><label>Folgas por semana ${campo('semana',regras.semana,'Folgas semanais',7)}</label><label>Domingos por mês ${campo('domingos',regras.domingos,'Domingos',5)}</label><label>Máximo de dias seguidos ${campo('sequencia',regras.sequencia,'Dias seguidos',7,1)}</label></div>
+      ${tabela(['Mínimo por função',...faixas],fun.map(([k,n])=>'<tr><th>'+esc(n)+'</th>'+faixas.map((f,i)=>'<td>'+campo(k+i,regras.min[k+i]??0,n+' '+f)+'</td>').join('')+'</tr>'))}
+      <p>Classificação dos turnos usados no período</p><div class="ac-flex">${[...modelos.values()].map(m=>`<label>${esc(m.nome)} (${esc(m.hora_inicio.slice(0,5))}–${esc(m.hora_fim.slice(0,5))}) <select name="${esc(m.id)}">${faixas.map((f,i)=>`<option value="${i}" ${faixa(m,regras)===i?'selected':''}>${f}</option>`).join('')}</select></label>`).join('')}</div>
+      <p><button type="submit">Usar na análise</button> <button type="reset">Restaurar padrão</button></p></form>`;
+      const form=view.querySelector('form')!;
+      form.onsubmit=event=>{
+        event.preventDefault();
+        const dados=new FormData(form);
+        for(const k of ['semana','domingos','sequencia'] as const) regras[k]=Number(dados.get(k));
+        for(const [k] of fun) faixas.forEach((_,i)=>regras.min[k+i]=Number(dados.get(k+i)));
+        for(const k of modelos.keys()) regras.faixa[k]=Number(dados.get(k));
+        aba=0;mostrar();
+      };
+      form.onreset=event=>{event.preventDefault();regras=padrao();mostrar()};
+    }
+  }
+  async function atualizar(){
+    const atual=++versao;
+    const dia=root.dataset.dia;
+    if(!root.open) return;
+    if(!dia){iso='';view.replaceChildren();status.textContent='Aguardando a equipe do dia…';return;}
+    iso='';view.replaceChildren();status.textContent='Consultando a escala…';
+    const {de,ate}=periodo(dia);
+    try{
+      const blocos:string[]=[];
+      for(let d=de;d<=ate;d=somar(d,14)) blocos.push(d);
+      const [p,lotes,a]=await Promise.all([
+        supabase.from('funcionarios').select('id,nome,cargo,dias_indisponiveis',{count:'exact'}).eq('ativo',true).order('nome'),
+        Promise.all(blocos.map(inicio=>supabase.from('escala_turnos').select('funcionario_id,data,status,modelos_turno(*)',{count:'exact'}).gte('data',inicio).lte('data',somar(inicio,13)<ate?somar(inicio,13):ate))),
+        supabase.from('folgas').select('funcionario_id,data_inicio,data_fim,tipo,escala_turno_id',{count:'exact'}).is('escala_turno_id',null).lte('data_inicio',ate).gte('data_fim',de)
+      ]);
+      if(atual!==versao) return;
+      if([p,...lotes,a].some(x=>x.error || !x.data || x.count!==x.data.length)) throw Error();
+      pessoas=(p.data??[]) as Pessoa[];turnos=lotes.flatMap(t=>t.data??[]) as unknown as Turno[];registros=(a.data??[]) as Registro[];
+      iso=dia;mostrar();
+    }catch{
+      if(atual===versao){iso='';status.textContent='Não foi possível obter a escala completa. Feche e abra a análise para tentar novamente.'}
+    }
+  }
+  abas.forEach((b,i)=>b.onclick=()=>{aba=i;mostrar()});
+  root.addEventListener('toggle',atualizar);
+  new MutationObserver(atualizar).observe(root,{attributes:true,attributeFilter:['data-dia']});
+</script>
