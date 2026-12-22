@@ -30,3 +30,12 @@ it('preserva registros originais, férias, folgas fixas e limites',()=>{
   const y=gerar(d,[{...p,limite_diario:6}],g,[m],padrao(),new Map());
   expect([...y.g.values()].some(c=>c.novo&&c.modelo)).toBe(false);
 });
+
+it('desconta pausa explícita da carga sem alterar o horário',()=>{
+  const turno={...m,hora_fim:'15:24'};
+  const equipe=[{...p,limite_diario:8,carga_horaria_semanal:40}];
+  const a=gerar(d,equipe,new Map(),[turno],padrao(),new Map());
+  const b=gerar(d,equipe,new Map(),[turno],padrao(),new Map(),new Map([['1',30]]));
+  expect([...a.g.values()].some(c=>c.modelo)).toBe(false);
+  expect([...b.g.values()].find(c=>c.modelo)?.modelo?.hora_fim).toBe('15:24');
+});

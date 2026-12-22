@@ -3,6 +3,7 @@ import { cargos, faixa, periodo, somar, type Registro, type Regras } from './ana
 import { corDaFuncao } from './funcoes';
 import { supabase } from './supabase';
 import { cargo, diaSemana, doMes, gerar, hora, janela, minuto, montar, porHora, type Config, type Entrada, type Grade, type Pausa, type Perfil } from './planejamento';
+const deducoes=new Map<string,number>();
 const pausas=new Map<string,Pausa>(), config=new Map<string,Config>();
 const dias=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const data=(s:string)=>s.slice(5).split('-').reverse().join('/');
@@ -116,8 +117,9 @@ export async function planejamento(el:HTMLElement,aba:number,iso:string,ps:Perfi
   const {data:ms,error}=await supabase.from('modelos_turno').select('*').eq('ativo',true).eq('eh_folga',false).order('hora_inicio');
   if(!el.isConnected) return;
   if(error||!ms?.length){el.textContent='Modelos de trabalho indisponíveis.';return}
-  el.innerHTML='<p>Rascunho de '+mes(iso)+' · preenche somente lacunas, inclusive em datas passadas. Mantém os registros existentes. Usa as metas da análise, o tempo integral do turno sem deduzir almoço e os limites cadastrados. Indisponibilidades viram folgas na proposta.</p>'+
-    '<form>'+tabela(['Pessoa','Turno preferido','Folga fixa','Domingos'],equipe.map((p,i)=>{
+  el.innerHTML='<p>Rascunho de '+mes(iso)+' · preenche somente lacunas, inclusive em datas passadas. Mantém os registros existentes. Usa as metas da análise, os limites cadastrados e as pausas abaixo. Indisponibilidades viram folgas na proposta.</p>'+
+    '<form><details><summary>Intervalos por turno · minutos a descontar</summary><p>Informe somente pausas que não contam na carga. O desconto vale para a carga diária e semanal deste rascunho, inclusive turnos existentes do mesmo modelo. Não altera os horários nem a cobertura por horário. Padrão de zero minutos.</p>'+
+    tabela(['Modelo','Horário','Pausa (min)'],ms.map(m=>'<tr><th>'+esc(m.nome)+'</th><td>'+esc(m.hora_inicio.slice(0,5)+'–'+m.hora_fim.slice(0,5))+'</td><td><input aria-label="Intervalo de '+esc(m.nome)+'" type="number" required min="0" max="'+(janela(m).b-janela(m).a-1)+'" name="pausa-'+esc(m.id)+'" value="'+(deducoes.get(m.id)??0)+'"></td></tr>').join(''))+'</details>'+tabela(['Pessoa','Turno preferido','Folga fixa','Domingos'],equipe.map((p,i)=>{
       const c=config.get(p.id);
       return '<tr><th>'+esc(p.nome)+'</th><td><select aria-label="Turno '+esc(p.nome)+'" name="t'+i+'">'+opcao('','Automático')+ms.map(m=>opcao(m.id,m.nome+' '+m.hora_inicio.slice(0,5),c?.preferido===m.id)).join('')+'</select></td><td><select aria-label="Folga '+esc(p.nome)+'" name="f'+i+'">'+opcao('-1','Sem preferência')+dias.map((d,j)=>opcao(String(j),d,c?.fixa===j)).join('')+'</select></td><td><input type="number" required min="0" max="5" aria-label="Domingos '+esc(p.nome)+'" name="d'+i+'" value="'+(c?.domingos??r.domingos)+'"></td></tr>';
     }).join(''))+'<p><button type="submit">Gerar rascunho do mês</button></p></form><div role="status"></div>';
@@ -126,7 +128,8 @@ export async function planejamento(el:HTMLElement,aba:number,iso:string,ps:Perfi
     ev.preventDefault();
     const f=new FormData(form);
     equipe.forEach((p,i)=>config.set(p.id,{preferido:String(f.get('t'+i)),fixa:Number(f.get('f'+i)),domingos:Number(f.get('d'+i))}));
-    const result=gerar(iso,equipe,g,ms,r,config);
+    for(const m of ms) deducoes.set(m.id,Number(f.get('pausa-'+m.id)));
+    const result=gerar(iso,equipe,g,ms,r,config,deducoes);
     const novas=[...result.g.values()].filter(c=>c.novo).length;
     out.innerHTML='<p>✦ '+novas+' sugestões · '+result.avisos.length+' avisos. Nada gravado. Revise horários, semanas parciais e restrições em texto livre. A proposta é aproximada e não garante todas as metas.</p>'+
       (result.avisos.length?'<details><summary>Ver pendências</summary><ul>'+result.avisos.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul></details>':'')+mensal(iso,equipe,result.g,r);
