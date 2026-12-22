@@ -62,6 +62,7 @@
   const view=root.querySelector<HTMLElement>('#ac-view')!;
   const status=root.querySelector<HTMLElement>('#ac-status')!;
   const abas=root.querySelectorAll<HTMLButtonElement>('button[data-aba]');
+  let gestorDaAnalise='';
   let aba=0, versao=0, iso='', regras=padrao();
   let pessoas:Pessoa[]=[], turnos:Turno[]=[], registros:Registro[]=[];
   const curto=(s:string)=>s.slice(5).split('-').reverse().join('/');
@@ -79,7 +80,7 @@
       destino.textContent='Preparando…';
       const pagina=aba, dia=iso;
       import('../lib/painelPlanejamento').then(m=>{
-        if(destino.isConnected) return m.planejamento(destino,pagina,dia,pessoas,turnos,registros,regras);
+        if(destino.isConnected) return m.planejamento(destino,pagina,dia,pessoas,turnos,registros,regras,gestorDaAnalise);
       }).catch(()=>{destino.textContent='Erro ao preparar a análise. Tente novamente.'});
       return;
     }
@@ -155,6 +156,7 @@
       if(atual!==versao) return;
       if([p,...lotes,a].some(x=>x.error || !x.data || x.count!==x.data.length)) throw Error();
       pessoas=(p.data??[]) as Pessoa[];turnos=lotes.flatMap(t=>t.data??[]) as unknown as Turno[];registros=(a.data??[]) as Registro[];
+      gestorDaAnalise=sessao.data.session?.user.id??'';
       regras=carregarPreferencias(sessao.data.session?.user.id??'')??regras;
       iso=dia;mostrar();
     }catch{
