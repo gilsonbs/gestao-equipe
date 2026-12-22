@@ -59,7 +59,7 @@ export function porHora(d:string,pessoas:Pessoa[],g:Grade,pausas:Map<string,Paus
   return {linhas,intervalos};
 }
 
-export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[],r:Regras,config:Map<string,Config>){
+export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[],r:Regras,config:Map<string,Config>,intervalos=new Map<string,number>()){
   const g=new Map(original), dias=doMes(iso), avisos:string[]=[];
   const usados=new Set<string>();
   for(const p of pessoas) for(const x of dias){
@@ -105,7 +105,10 @@ export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[
       for(const p of livres(d)){
         const c=cargo(p),pref=config.get(p.id)?.preferido;
         const modelo=(dia:string)=>g.get(p.id+dia)?.modelo;
-        const duracao=(m:Modelo)=>janela(m).b-janela(m).a;
+        const duracao=(m:Modelo)=>{
+          const bruta=janela(m).b-janela(m).a, pausa=intervalos.get(m.id)??0;
+          return pausa>0 && pausa<bruta?bruta-pausa:bruta;
+        };
         const carga=semana.reduce((n,x)=>n+(modelo(x)?duracao(modelo(x)!):0),0);
         let seq=1;
         for(const sinal of [-1,1]) for(let j=1;j<=r.sequencia && modelo(somar(d,sinal*j));j++) seq++;
@@ -114,8 +117,8 @@ export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[
           const usado=usados.has(c+':'+m.id);
           if(!usado && pref!==m.id && !/^(manhã|manha|intermediário|intermediario|tarde|noite|noturno)$/i.test(m.nome.trim())) return false;
           const {a,b}=janela(m);
-          return seq<=r.sequencia && b-a<1440 && b-a<=(p.limite_diario??8)*60 &&
-            carga+b-a<=(p.carga_horaria_semanal??44)*60 &&
+          return seq<=r.sequencia && b-a<1440 && duracao(m)<=(p.limite_diario??8)*60 &&
+            carga+duracao(m)<=(p.carga_horaria_semanal??44)*60 &&
             (!antes||1440+a-janela(antes).b>=660) && (!depois||1440+janela(depois).a-b>=660);
         });
         const nota=(m:Modelo)=>{
