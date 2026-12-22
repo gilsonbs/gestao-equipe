@@ -1,12 +1,12 @@
 import {it,expect} from 'vitest';
 import {intacto,preparar,assinatura,lotes} from '../../src/lib/loteEscala';
-import type {Grade,Modelo} from '../../src/lib/planejamento';
+import type {Grade,Modelo,Celula} from '../../src/lib/planejamento';
 const ps=[{id:'f',nome:'Teste',cargo:'Loja'}];
 const m:Modelo={id:'m',nome:'Manhã',hora_inicio:'07:00',hora_fim:'15:00',ativo:true,eh_folga:false,cor:'#000'};
 const descanso={...m,id:'folga',eh_folga:true};
 const d='2027-01-02';
 const trabalho={tipo:'trabalho' as const,novo:true,modelo:m};
-const g:Grade=new Map([['f2027-01-01',trabalho],['f'+d,trabalho],['f2027-01-03',{tipo:'folga',novo:true}],['f2027-01-04',trabalho],['f2027-02-01',trabalho]]);
+const g:Grade=new Map<string,Celula>([['f2027-01-01',trabalho],['f'+d,trabalho],['f2027-01-03',{tipo:'folga',novo:true}],['f2027-01-04',trabalho],['f2027-02-01',trabalho]]);
 const original:Grade=new Map([['f2027-01-04',{tipo:'ferias'}]]);
 const montar=()=>preparar(d,d,ps,original,g,descanso,()=>crypto.randomUUID());
 it('propõe apenas lacunas atuais e futuras no mês, sem publicar nem alterar a grade',()=>{
