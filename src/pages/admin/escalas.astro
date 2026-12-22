@@ -299,6 +299,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 <style is:global>
   #equipe-dia { padding:1rem; border:1px solid var(--border); border-radius:12px }
   .equipe-colunas { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:1rem; margin-top:1rem; font-size:.85rem; overflow-wrap:anywhere }
+  .folgas-dia {margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--border,#cbd5e1);font-size:.9rem}
+  .folgas-dia ul {display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;margin:.6rem 0 0;padding:0}
+  .folgas-dia li {padding:.4rem .7rem;background:#dcfce7;color:#14532d;border-radius:.6rem;overflow-wrap:anywhere;max-width:100%}
+  .folgas-dia small {display:block;margin-top:.3rem;color:var(--text-muted)}
   .equipe-colunas ul { list-style:none; padding:0; margin:0 }
   .equipe-colunas li { margin-top:.5rem }
   .equipe-colunas small { display:block; color:var(--text-muted); font-variant-numeric:tabular-nums }
@@ -512,6 +516,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
   function resumoDia(d: WeekDayInfo, grade: Map<string, EscalaTurno>) {
     const folgas: string[] = [];
+    const deFolga: {nome:string; cargo:string; ordem:number}[] = [];
+    const ordem = [...cargosDia.keys()];
     const grupos = new Map(Array.from(cargosDia.keys(), chave =>
       [chave, [] as { nome: string; inicio: string; fim: string }[]] as const));
     let total = 0;
@@ -522,6 +528,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       const manual = registrosCalendario.filter(r => !r.escala_turno_id && r.funcionario_id === f.id &&
         r.data_inicio <= d.iso && d.iso <= r.data_fim);
       if (modelo?.eh_folga || manual.some(r => r.tipo === 'folga')) {
+        if (!manual.some(r => r.tipo === 'ferias')) {
+          const posicao = ordem.indexOf(cargo.chave);
+          deFolga.push({nome:f.nome, cargo:cargosDia.get(cargo.chave) ?? cargo.rotulo, ordem:posicao<0 ? ordem.length : posicao});
+        }
         if (cargo.chave === 'op-loja' || cargo.chave === 'op-caixa') folgas.push(f.nome);
         continue;
       }
@@ -530,7 +540,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       grupos.get(cargo.chave)!.push({ nome: f.nome, inicio: formatTimeShort(modelo.hora_inicio), fim: formatTimeShort(modelo.hora_fim) });
       total++;
     }
-    return { d, grupos, folgas, total, data: d.dowFull + ', ' + d.iso.slice(5).split('-').reverse().join('/') };
+    deFolga.sort((a,b)=>a.ordem-b.ordem || a.nome.localeCompare(b.nome,'pt-BR'));
+    return { d, grupos, folgas, deFolga, total, data: d.dowFull + ', ' + d.iso.slice(5).split('-').reverse().join('/') };
   }
 
   function renderEquipe(dia: ReturnType<typeof resumoDia>) {
@@ -543,7 +554,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       return `<div><strong>${escapeHtml(cargo)} · ${pessoas.length}</strong><ul>${linhas || '<li>—</li>'}</ul></div>`;
     }).join('');
     painel.innerHTML = `<strong>Equipe do dia · ${dia.data} · ${dia.total} em serviço</strong>
-      <div class="equipe-colunas">${colunas}</div>`;
+      <div class="equipe-colunas">${colunas}</div>
+      <div class="folgas-dia">
+        <strong>De folga · ${dia.deFolga.length}</strong>
+        ${dia.deFolga.length ? '<ul>'+dia.deFolga.map(p =>
+          `<li><b>${escapeHtml(p.nome)}</b> · ${escapeHtml(p.cargo)}</li>`).join('')+'</ul>'
+          : '<small>Nenhuma folga registrada para este dia.</small>'}
+        ${calendarioDisponivel ? '' : '<small>Calendário indisponível. Apenas as folgas da grade estão visíveis.</small>'}
+      </div>`;
   }
 
   function renderMatrixAndValidations() {
