@@ -59,7 +59,7 @@ export function porHora(d:string,pessoas:Pessoa[],g:Grade,pausas:Map<string,Paus
   return {linhas,intervalos};
 }
 
-export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[],r:Regras,config:Map<string,Config>,intervalos=new Map<string,number>()){
+function candidato(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[],r:Regras,config:Map<string,Config>,intervalos:Map<string,number>,variante:number){
   const g=new Map(original), dias=doMes(iso), avisos:string[]=[];
   const usados=new Set<string>();
   for(const p of pessoas) for(const x of dias){
@@ -77,7 +77,17 @@ export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[
   const sete=(s:string)=>Array.from({length:7},(_,i)=>somar(s,i));
   const qtd=(p:Perfil,s:string)=>sete(s).filter(d=>folga(p,d)).length;
   const meta=(p:Perfil)=>config.get(p.id)?.domingos??r.domingos;
-  const peso=(p:Perfil,d:string)=>(diaSemana(d)===0?80:0)+pessoas.filter(q=>folga(q,d)).reduce((n,q)=>n+1+Number(cargo(q)===cargo(p))*5+Number(perf(q)&&perf(p))*40,0);
+  const custo=(p:Perfil,d:string)=>{
+    if(!variante) return 0;
+    const c=cargo(p);
+    const minimo=[0,1,2].reduce((n,i)=>n+(r.min[c+i]??0),0);
+    const disponiveis=pessoas.filter(q=>q.id!==p.id && cargo(q)===c &&
+      (!g.has(q.id+d)||g.get(q.id+d)?.modelo)).length;
+    const adjacentes=[-1,1].filter(i=>folga(p,somar(d,i))).length;
+    const desempate=(Number(d.slice(8))*variante+pessoas.indexOf(p))%7;
+    return Math.max(0,minimo-disponiveis)*90+adjacentes*4+desempate;
+  };
+  const peso=(p:Perfil,d:string)=>custo(p,d)+(diaSemana(d)===0?80:0)+pessoas.filter(q=>folga(q,d)).reduce((n,q)=>n+1+Number(cargo(q)===cargo(p))*5+Number(perf(q)&&perf(p))*40,0);
   for(const d of dias) for(const p of livres(d)) if(fixo(p,d)||p.dias_indisponiveis?.includes(diaSemana(d))) marcar(p,d);
   for(const p of pessoas){
     const domingos=dias.filter(d=>!diaSemana(d) && !g.has(p.id+d));
@@ -135,5 +145,40 @@ export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[
         avisos.push(d+' · abaixo do mínimo em '+k.slice(0,-1)+' / '+['manhã','intermediário','noite'][Number(k.slice(-1))]);
     }
   }
-  return {g,avisos};
+  let semTurno=0, deficit=0, duplas=0, preferencias=0;
+  for(const d of dias){
+    const cobertura=new Map<string,number>();
+    let descanso=0;
+    for(const p of pessoas){
+      const v=g.get(p.id+d);
+      if(!v) semTurno++;
+      if(perf(p)&&folga(p,d)) descanso++;
+      if(v?.modelo){
+        const k=cargo(p)+faixa(v.modelo,r);
+        cobertura.set(k,(cobertura.get(k)??0)+1);
+        if(v.novo && config.get(p.id)?.preferido===v.modelo.id) preferencias++;
+      }
+    }
+    duplas+=Math.max(0,descanso-1);
+    for(const [k,n] of Object.entries(r.min)) deficit+=Math.max(0,n-(cobertura.get(k)??0));
+  }
+  return {g,avisos,deficit,duplas,semTurno,preferencias};
+}
+
+/** Mantém como referência a primeira proposta e só aceita alternativas sem piora nos indicadores. */
+export function gerar(iso:string,pessoas:Perfil[],original:Grade,modelos:Modelo[],r:Regras,config:Map<string,Config>,intervalos=new Map<string,number>()){
+  const inicial=candidato(iso,pessoas,original,modelos,r,config,intervalos,0);
+  let melhor=inicial,tentativas=1;
+  for(let i=1;i<=6 && pessoas.length && melhor.avisos.length;i++){
+    const corte=Math.floor(pessoas.length*i/7);
+    const ordem=pessoas.slice(corte).concat(pessoas.slice(0,corte));
+    if(i%2) ordem.reverse();
+    const x=candidato(iso,ordem,original,modelos,r,config,intervalos,i);
+    tentativas++;
+    if(x.deficit>melhor.deficit || x.duplas>melhor.duplas || x.semTurno>melhor.semTurno ||
+       x.avisos.length>melhor.avisos.length) continue;
+    if(x.avisos.length<melhor.avisos.length || x.deficit<melhor.deficit || x.duplas<melhor.duplas ||
+       x.semTurno<melhor.semTurno || x.preferencias>melhor.preferencias) melhor=x;
+  }
+  return {...melhor,tentativas,antes:inicial.avisos.length};
 }
