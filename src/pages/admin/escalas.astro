@@ -1638,6 +1638,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     loadLista();
   });
 
+  document.addEventListener('shifthub:atualizar',()=>void initShiftHub());
   initShiftHub();
   loadLista();
 
