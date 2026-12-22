@@ -12,6 +12,7 @@
       <button type="button" data-aba="7">Cartão WhatsApp</button>
     </nav>
     <p id="ac-status" role="status"></p>
+    <small id="ac-persistencia" role="status"></small>
     <div id="ac-view"></div>
   </div>
 </details>
@@ -53,6 +54,7 @@
   @media print { #analise-shift {display:none} }
 </style>
 <script>
+  import { carregarPreferencias, salvarPreferencias } from '../lib/preferenciasEscala';
   import { supabase } from '../lib/supabase';
   import { escapeHtml as esc } from '../lib/format';
   import { analisar, faixa, faixas, padrao, periodo, somar, type Pessoa, type Turno, type Registro } from '../lib/analiseEscala';
@@ -84,7 +86,7 @@
     const {funcoes,mensal,cobertura,conflitos}=analisar(iso,pessoas,turnos,registros,regras);
     const {mes,semana}=periodo(iso);
     const fun=[...funcoes];
-    const titulo=['Dia '+curto(iso),'Mês '+mes.split('-').reverse().join('/'),'Semana de '+curto(semana)+' a '+curto(somar(semana,6)),'Preferências desta sessão'][aba];
+    const titulo=['Dia '+curto(iso),'Mês '+mes.split('-').reverse().join('/'),'Semana de '+curto(semana)+' a '+curto(somar(semana,6)),'Metas deste navegador'][aba];
     status.textContent=titulo+' · Equipe ativa completa · Inclui rascunhos';
     if(aba===0){
       view.innerHTML=tabela(['Função',...faixas],fun.map(([key,nome])=>'<tr><th scope="row">'+esc(nome)+'</th>'+faixas.map((_,i)=>{
@@ -116,11 +118,11 @@
     } else {
       const modelos=new Map(turnos.flatMap(t=>t.modelos_turno && !t.modelos_turno.eh_folga?[[t.modelos_turno.id,t.modelos_turno] as const]:[]));
       const campo=(id:string,n:number,label:string,max=99,min=0)=>`<input type="number" required min="${min}" max="${max}" aria-label="${esc(label)}" name="${esc(id)}" value="${n}"/>`;
-      view.innerHTML=`<form><p>As metas valem apenas para esta análise até recarregar a página. Zero desativa o mínimo.</p>
+      view.innerHTML=`<form><p>As metas serão salvas nesta conta e neste navegador. Zero desativa o mínimo.</p>
       <div class="ac-flex"><label>Folgas por semana ${campo('semana',regras.semana,'Folgas semanais',7)}</label><label>Domingos por mês ${campo('domingos',regras.domingos,'Domingos',5)}</label><label>Máximo de dias seguidos ${campo('sequencia',regras.sequencia,'Dias seguidos',7,1)}</label></div>
       ${tabela(['Mínimo por função',...faixas],fun.map(([k,n])=>'<tr><th>'+esc(n)+'</th>'+faixas.map((f,i)=>'<td>'+campo(k+i,regras.min[k+i]??0,n+' '+f)+'</td>').join('')+'</tr>'))}
       <p>Classificação dos turnos usados no período</p><div class="ac-flex">${[...modelos.values()].map(m=>`<label>${esc(m.nome)} (${esc(m.hora_inicio.slice(0,5))}–${esc(m.hora_fim.slice(0,5))}) <select name="${esc(m.id)}">${faixas.map((f,i)=>`<option value="${i}" ${faixa(m,regras)===i?'selected':''}>${f}</option>`).join('')}</select></label>`).join('')}</div>
-      <p><button type="submit">Usar na análise</button> <button type="reset">Restaurar padrão</button></p></form>`;
+      <p><button type="submit">Salvar e usar na análise</button> <button type="reset">Restaurar padrão</button></p></form>`;
       const form=view.querySelector('form')!;
       form.onsubmit=event=>{
         event.preventDefault();
@@ -128,9 +130,9 @@
         for(const k of ['semana','domingos','sequencia'] as const) regras[k]=Number(dados.get(k));
         for(const [k] of fun) faixas.forEach((_,i)=>regras.min[k+i]=Number(dados.get(k+i)));
         for(const k of modelos.keys()) regras.faixa[k]=Number(dados.get(k));
-        aba=0;mostrar();
+        salvarPreferencias('metas',regras);aba=0;mostrar();
       };
-      form.onreset=event=>{event.preventDefault();regras=padrao();mostrar()};
+      form.onreset=event=>{event.preventDefault();regras=padrao();salvarPreferencias('metas',regras);mostrar()};
     }
   }
   async function atualizar(){
@@ -143,14 +145,17 @@
     try{
       const blocos:string[]=[];
       for(let d=de;d<=ate;d=somar(d,14)) blocos.push(d);
-      const [p,lotes,a]=await Promise.all([
+      const [p,lotes,a,sessao]=await Promise.all([
+        
         supabase.from('funcionarios').select('id,nome,cargo,dias_indisponiveis,limite_diario,carga_horaria_semanal',{count:'exact'}).eq('ativo',true).order('nome'),
         Promise.all(blocos.map(inicio=>supabase.from('escala_turnos').select('funcionario_id,data,status,publicado,modelos_turno(*)',{count:'exact'}).gte('data',inicio).lte('data',somar(inicio,13)<ate?somar(inicio,13):ate))),
-        supabase.from('folgas').select('funcionario_id,data_inicio,data_fim,tipo,escala_turno_id',{count:'exact'}).is('escala_turno_id',null).lte('data_inicio',ate).gte('data_fim',de)
+        supabase.from('folgas').select('funcionario_id,data_inicio,data_fim,tipo,escala_turno_id',{count:'exact'}).is('escala_turno_id',null).lte('data_inicio',ate).gte('data_fim',de),
+        supabase.auth.getSession()
       ]);
       if(atual!==versao) return;
       if([p,...lotes,a].some(x=>x.error || !x.data || x.count!==x.data.length)) throw Error();
       pessoas=(p.data??[]) as Pessoa[];turnos=lotes.flatMap(t=>t.data??[]) as unknown as Turno[];registros=(a.data??[]) as Registro[];
+      regras=carregarPreferencias(sessao.data.session?.user.id??'')??regras;
       iso=dia;mostrar();
     }catch{
       if(atual===versao){iso='';status.textContent='Não foi possível obter a escala completa. Feche e abra a análise para tentar novamente.'}
