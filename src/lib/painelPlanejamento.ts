@@ -143,6 +143,20 @@ export async function planejamento(el:HTMLElement,aba:number,iso:string,ps:Perfi
     const novas=[...result.g.values()].filter(c=>c.novo).length;
     out.innerHTML='<p>✦ '+novas+' sugestões · '+result.avisos.length+' avisos. Escala real intacta. '+result.tentativas+' proposta(s) avaliadas. Primeira proposta com '+result.antes+' avisos. Lacunas restantes: '+result.semTurno+'. Revise horários, semanas parciais e restrições em texto livre. A proposta é aproximada e não garante todas as metas.</p>'+
       (result.avisos.length?'<details><summary>Ver pendências</summary><ul>'+result.avisos.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul></details>':'')+mensal(iso,equipe,result.g,r);
+    const salvar=document.createElement('button');
+    salvar.type='button';salvar.textContent='Salvar proposta para o editor e sincronização';
+    salvar.onclick=()=>{
+      const chave='gestao-equipe:shifthub:proposta:'+uid+':'+iso.slice(0,7);
+      try{
+        if(!uid)throw Error();
+        if(localStorage.getItem(chave)&&!confirm('Substituir a proposta local deste mês?'))return;
+        const folga=modelos.find(m=>m.eh_folga);
+        const dados=[...result.g].filter(([,v])=>v.novo).map(([k,v])=>[k,v.modelo?.id??folga?.id]).filter(x=>x[1]);
+        localStorage.setItem(chave,JSON.stringify(dados));
+        salvar.textContent='Proposta salva neste navegador';
+      }catch{salvar.textContent='Falha ao salvar a proposta'}
+    };
+    out.append(salvar);
     mostrarLote(out,result.g,result.avisos.length);
     out.scrollIntoView({block:'nearest'});
   };
