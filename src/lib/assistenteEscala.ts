@@ -22,6 +22,17 @@ export function responder(pergunta:string,selecionado:string,hoje:string,ps:Perf
   const fim=semana[6];
   const intervalo=dataBR(inicio)+' a '+dataBR(fim);
   const perf=(p:Perfil)=>['op-caixa','op-loja'].includes(cargo(p));
+  if(/(mont|ger|cri)\w* (a |uma )?(escala|rascunho)/.test(q))return 'Selecione uma semana do mês desejado e abra Gerar rascunho em Análise da escala. Confira os turnos e as folgas antes de gerar a proposta. Nenhuma mudança foi feita.';
+  const palavras=q.split(' ');
+  const citados=ps.filter(p=>normalizarCargo(p.nome).split(' ').some(n=>n.length>=3&&palavras.includes(n)));
+  const exatos=citados.filter(p=>(' '+q+' ').includes(' '+normalizarCargo(p.nome)+' '));
+  const nomes=exatos.length?exatos:citados;
+  if(/cobrir|substituir|substitui/.test(q)){
+    if(nomes.length!==1)return 'Informe o nome completo de uma pessoa da equipe e o dia para consultar a cobertura.';
+    const p=nomes[0],colegas=emServico.filter(x=>x.id!==p.id&&cargo(x)===cargo(p));
+    const deficit=faltas(d,ps,g,r,new Set([p.id])).filter(x=>x.startsWith(analise().funcoes.get(cargo(p))+' ·'));
+    return grupo(colegas,'Colegas da mesma função escalados sem '+p.nome)+'\\n'+(deficit.length?'Abaixo do mínimo: '+deficit.join(' / '):'Sem déficit nos mínimos configurados para a função.')+' Confirme disponibilidade e horário. Não houve troca.';
+  }
   if(/domingo[s]? (pendente|de folga)|domingos|precisa.*domingo/.test(q)){
     const a=analise();
     const pend=a.mensal.flatMap((p,i)=>{
@@ -56,6 +67,10 @@ export function responder(pergunta:string,selecionado:string,hoje:string,ps:Perf
     const h=(n:number)=>String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
     return p.nome+' · '+(v?h(v.inicio)+'–'+h(v.fim):'sem intervalo informado');
   }).join('\n')||'Sem turnos.');
+  if(nomes.length===1 && /trabalh|folg|ferias|plantao/.test(q)){
+    const p=nomes[0],v=tem(p);
+    return rotulo+(v?.modelo?linha(p):p.nome+' · '+(v?.tipo??'sem escala definida'));
+  }
   if(/ferias/.test(q))return grupo(ps.filter(p=>tem(p)?.tipo==='ferias'),'Férias cadastradas');
   if(/sem turno|lacuna|sem escala/.test(q))return grupo(ps.filter(p=>!tem(p)||tem(p)?.tipo==='pendente'),'Sem definição');
   if(/folg/.test(q))return grupo(ps.filter(p=>tem(p)?.tipo==='folga'&&(!q.includes('perfum')||perf(p))),'De folga');
@@ -67,7 +82,7 @@ export function responder(pergunta:string,selecionado:string,hoje:string,ps:Perf
     if(turno>=0)lista=lista.filter(p=>faixa(tem(p)!.modelo!,r)===turno);
     return grupo(lista,'Em serviço');
   }
-  const nomes=ps.filter(p=>normalizarCargo(p.nome).split(' ').some(n=>n.length>=3&&q.split(' ').includes(n)));
+
   if(nomes.length===1){
     const p=nomes[0];
     return p.nome+' · '+intervalo+'\n'+semana.map(x=>{
