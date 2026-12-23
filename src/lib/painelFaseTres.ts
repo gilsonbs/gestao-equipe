@@ -1,3 +1,5 @@
+import {conversar,ocultarNomes,type Contexto} from './conversaEscala';
+import {interpretar,modelosLocais} from './ollamaEscala';
 import {supabase} from './supabase';
 import {escapeHtml as esc} from './format';
 import {periodo,somar,type Registro,type Regras} from './analiseEscala';
@@ -82,17 +84,50 @@ export async function faseTres(el:HTMLElement,aba:number,d:string,ps:Perfil[],ts
   if(aba===15)return demanda(el,d,ps,g,h,base);
   const prev:Previsao[]=h?semanaDe(d).map(x=>estimar(x,h,ps,g,referencia(h))):[];
   const metas=new Map(ps.map(p=>[p.id,config.get(p.id)?.domingos??r.domingos]));
-  el.innerHTML='<h3>Assistente da escala</h3><p>Consultas locais por palavras-chave. Use a data selecionada ou informe um dia desta semana. Hoje e amanhã seguem o calendário de Brasília. '+base+'.</p>'+
-    '<div class="ac-flex"></div><form class="ac-flex"><input required maxlength="180" autocomplete="off" aria-label="Pergunta sobre a escala" placeholder="Quem trabalha na sexta à noite?"><button>Consultar</button></form><div class="ft-chat" aria-live="polite"></div>';
+  el.innerHTML='<h3>Assistente da escala</h3><p>Pergunte “Quem trabalha na sexta à noite?” e depois “E no sábado?”. Use a data selecionada ou informe um dia desta semana. Hoje e amanhã seguem o calendário de Brasília. '+base+'.</p>'+
+    '<div class="ac-flex"></div><details><summary>IA local opcional</summary><p>Ao escolher um modelo, o Ollama deste computador recebe a pergunta para identificar assunto, turno e setor. O painel tenta ocultar nomes cadastrados e não envia a grade. Evite dados pessoais. O ShiftHub calcula as respostas.</p><button type="button" class="conectar">Conectar ao Ollama</button> <select disabled aria-label="Modelo local"><option value="">Sem IA</option></select><p role="status"></p></details><form class="ac-flex"><input required maxlength="180" autocomplete="off" aria-label="Pergunta sobre a escala" placeholder="Quem trabalha na sexta à noite?"><button>Consultar</button></form><div class="ft-chat" aria-live="polite"></div>';
   const form=el.querySelector('form')!,input=form.querySelector('input')!,chat=el.querySelector('.ft-chat')!;
-  function consultar(q:string){
+  const conectar=el.querySelector<HTMLButtonElement>('.conectar')!,modelo=el.querySelector('select')!,status=el.querySelector('[role=status]')!;
+  let contexto:Contexto|undefined,busy=false;
+  conectar.onclick=async()=>{
+    conectar.disabled=modelo.disabled=true;
+    modelo.replaceChildren(new Option('Sem IA',''));
+    status.textContent='Buscando modelos locais…';
+    try{
+      const nomes=await modelosLocais();
+      for(const nome of nomes)modelo.add(new Option(nome,nome));
+      modelo.disabled=!nomes.length;
+      status.textContent=nomes.length?'Escolha um modelo para ativar a interpretação.':'Nenhum modelo local encontrado.';
+    }catch{status.textContent='Ollama inacessível. Confira se está ativo e permite acesso de '+location.origin+'. As consultas sem IA continuam disponíveis.'}
+    finally{conectar.disabled=false}
+  };
+  modelo.onchange=()=>{status.textContent=modelo.value?'Interpretação local ativa.':'Consultas sem IA.'};
+  const limpar=document.createElement('button');
+  limpar.type='button';limpar.textContent='Limpar conversa';
+  limpar.onclick=()=>{contexto=undefined;chat.replaceChildren();input.value=''};
+  form.after(limpar);
+  async function consultar(q:string){
+    if(busy)return;
     const item=document.createElement('article'),titulo=document.createElement('strong'),texto=document.createElement('p');
-    titulo.textContent=q;texto.textContent=responder(q,d,hoje,ps,ts,regs,g,r,pausas,prev,metas);
+    titulo.textContent=q;texto.textContent='Interpretando…';texto.style.whiteSpace='pre-line';
     item.append(titulo,texto);chat.prepend(item);if(chat.children.length>5)chat.lastElementChild?.remove();
+    busy=true;
+    const controles=Array.from(el.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button:not(:disabled),select:not(:disabled)'));
+    controles.forEach(b=>b.disabled=true);
+    try{
+      let filtro;
+      if(modelo.value){
+        try{filtro=await interpretar(modelo.value,ocultarNomes(q,ps));status.textContent='Pergunta interpretada com Ollama.'}
+        catch{status.textContent='IA indisponível ou resposta inválida. Consulta feita sem IA.'}
+      }
+      const resposta=conversar(q,d,hoje,ps,g,r,prev,p=>responder(p,d,hoje,ps,ts,regs,g,r,pausas,prev,metas),contexto,filtro);
+      contexto=resposta.ctx;texto.textContent=resposta.texto;
+    }catch{texto.textContent='Não consegui consultar a escala. Tente novamente.'}
+    finally{busy=false;controles.forEach(b=>b.disabled=false)}
   }
-  for(const q of ['Quem trabalha?','Quem está de folga?','Quem está de férias?','Onde falta cobertura na semana?','Quais são os conflitos?','Domingos pendentes','Qualidade da semana','Preciso de reforço?','Qual o dia de maior movimento?','Horários de almoço']){
+  for(const q of ['Resumo da semana','Compare sexta e sábado','Quem trabalha?','Quem está de folga?','Quem está de férias?','Onde falta cobertura na semana?','Quais são os conflitos?','Domingos pendentes','Qualidade da semana','Preciso de reforço?','Qual o dia de maior movimento?','Horários de almoço']){
     const btn=document.createElement('button');btn.type='button';btn.textContent=q;btn.onclick=()=>consultar(q);el.querySelector('.ac-flex')!.append(btn);
   }
-  form.onsubmit=e=>{e.preventDefault();if(input.value.trim())consultar(input.value.trim());input.value=''};
+  form.onsubmit=e=>{e.preventDefault();if(busy)return;if(input.value.trim())consultar(input.value.trim());input.value=''};
   simulador(el,d,ps,g,r,prev.find(x=>x.dia===d));
 }
