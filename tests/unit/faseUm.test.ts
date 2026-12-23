@@ -45,3 +45,14 @@ it('separa as contas e restaura a versão somente com a senha correspondente',as
  expect(await abrir(x,'senha de teste longa','v1')).toBe('folgas e horários');
  await expect(abrir(x,'outra senha de teste','v1')).rejects.toThrow();
 },15000);
+
+it('separa pausas por função mesmo quando a loja aceita dois intervalos',()=>{
+ const x=almocos(d,ps,g,padrao(),new Map(),{...opts,max:2,separar:true,fim:720});
+ expect(x.propostas.size).toBe(1);
+ expect(x.avisos).toHaveLength(2);
+});
+it('rejeita a versão com identificador de outra conta',async()=>{
+ const v=await proteger('agenda','teste de isolamento','conta-a');
+ await expect(abrir(v,'teste de isolamento','conta-b')).rejects.toThrow();
+ expect(permitido('gestao-equipe:shifthub:lote:a:2026-12:1','b')).toBe(false);
+},15000);
