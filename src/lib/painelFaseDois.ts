@@ -3,7 +3,7 @@ import {supabase} from './supabase';
 import {cargos,type Regras} from './analiseEscala';
 import {doMes,janela,minuto,type Entrada,type Grade,type Modelo,type Perfil} from './planejamento';
 import {deducoes,pausas} from './preferenciasEscala';
-import {apurar,horas,minutosPrevistos,modeloSemana,carregarModelo,resumoFerias,type Padrao,type Ferias,type Ponto} from './faseDois';
+import {apurar,horas,minutosPrevistos,modeloSemana,carregarModelo,resumoFerias,sugerirJanela,type Padrao,type Ferias,type Ponto} from './faseDois';
 
 const prefixo=(tipo:string,uid:string)=>'gestao-equipe:shifthub:'+tipo+':'+uid+':';
 const data=(s:string)=>s.split('-').reverse().join('/');
@@ -54,15 +54,15 @@ export async function ferias(el:HTMLElement,uid:string,d:string,ps:Perfil[],r:Re
   el.innerHTML='<div class="ac-flex"><button type="button">← Ano anterior</button><strong>'+ano+'</strong><button type="button">Próximo ano →</button></div><div class="fd-ano">Consultando períodos…</div>';
   const area=el.querySelector<HTMLElement>('.fd-ano')!;
   el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>void ferias(el,uid,d,ps,r,ano+(i?1:-1)).catch(()=>{el.textContent='Falha ao consultar as férias.'}));
-  const {data:lista,error,count}=await supabase.from('folgas').select('funcionario_id,data_inicio,data_fim',{count:'exact'}).eq('tipo','ferias').lte('data_inicio',ate).gte('data_fim',de);
+  const {data:lista,error,count}=await supabase.from('folgas').select('funcionario_id,data_inicio,data_fim',{count:'exact'}).eq('tipo','ferias').lte('data_inicio',(ano+1)+'-12-31').gte('data_fim',de);
   if(!area.isConnected)return;
   if(error||!lista||lista.length!==count){area.textContent='Não foi possível carregar todos os períodos deste ano.';return}
   const oficiais:Ferias[]=lista.filter(x=>ps.some(p=>p.id===x.funcionario_id)).map(x=>({id:x.funcionario_id,inicio:x.data_inicio,fim:x.data_fim}));
-  const planos=()=>registros<Ferias>(raiz).filter(x=>!x.v.local && x.v.inicio<=ate&&x.v.fim>=de&&ps.some(p=>p.id===x.v.id)).map(x=>({...x.v,local:x.k}));
-  area.innerHTML='<h3>Férias da equipe ativa</h3><form class="ac-flex"><select name="p" required aria-label="Colaborador">'+opcoes(ps)+'</select><label>Início <input type="date" name="a" required min="'+de+'" max="'+ate+'"></label><label>Fim <input type="date" name="b" required></label><button>Simular período</button></form><p role="status"></p><div class="fd-previa"></div><div class="fd-meses"></div>'+rodape;
+  const planos=()=>registros<Ferias>(raiz).filter(x=>!x.v.local && x.v.inicio<=(ano+1)+'-12-31'&&x.v.fim>=de&&ps.some(p=>p.id===x.v.id)).map(x=>({...x.v,local:x.k}));
+  area.innerHTML='<h3>Férias da equipe ativa</h3><form class="ac-flex"><select name="p" required aria-label="Colaborador">'+opcoes(ps)+'</select><label>Início <input type="date" name="a" required min="'+de+'" max="'+ate+'"></label><label>Fim <input type="date" name="b" required></label><button>Simular período</button><button value="buscar">Buscar melhor janela</button></form><p>A busca mantém a duração e procura, a partir do início escolhido até dezembro, o menor déficit de pessoal e depois menos dias de férias simultâneas na função.</p><p role="status"></p><div class="fd-previa"></div><div class="fd-meses"></div>'+rodape;
   const form=area.querySelector('form')!,msg=area.querySelector('p[role]')!,prev=area.querySelector<HTMLElement>('.fd-previa')!,meses=area.querySelector<HTMLElement>('.fd-meses')!;
   function render(extra?:Ferias){
-    const periodos=[...oficiais,...planos(),...(extra?[extra]:[])].sort((a,b)=>a.inicio.localeCompare(b.inicio));
+    const periodos=[...oficiais,...planos(),...(extra?[extra]:[])].filter(v=>v.inicio<=ate).sort((a,b)=>a.inicio.localeCompare(b.inicio));
     const res=resumoFerias(ano,ps,periodos,r);
     meses.innerHTML='<p>Dias de férias por mês, incluindo os planos locais e a simulação aberta. Datas repetidas contam uma vez.</p>'+
       tabela(['Pessoa','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez','Total'],ps.map(p=>{
@@ -82,8 +82,15 @@ export async function ferias(el:HTMLElement,uid:string,d:string,ps:Perfil[],r:Re
     e.preventDefault();
     const f=new FormData(form),x={id:String(f.get('p')),inicio:String(f.get('a')),fim:String(f.get('b'))};
     if(x.inicio>x.fim||x.fim>ano+1+'-12-31'){msg.textContent='Confira o fim do período, até dezembro do ano seguinte.';return}
+    if((e.submitter as HTMLButtonElement|null)?.value==='buscar'){
+      const sugestao=sugerirJanela(x,ps,[...oficiais,...planos()],r);
+      if(!sugestao){msg.textContent='Nenhuma janela disponível até dezembro. Para a busca, escolha início e fim no mesmo ano.';return}
+      x.inicio=sugestao.inicio;x.fim=sugestao.fim;
+      (form.elements.namedItem('a') as HTMLInputElement).value=x.inicio;
+      (form.elements.namedItem('b') as HTMLInputElement).value=x.fim;
+    }
     if([...oficiais,...planos()].some(y=>y.id===x.id&&y.inicio<=x.fim&&y.fim>=x.inicio)){msg.textContent='Esta pessoa já tem férias nesse período.';return}
-    render(x);msg.textContent='Simulação em destaque. Os registros oficiais não serão alterados.';
+    render(x);msg.textContent='Simulação de '+data(x.inicio)+' a '+data(x.fim)+'. Os registros oficiais não serão alterados.';
     prev.innerHTML='<button>Salvar plano local</button> <button>Cancelar simulação</button>';
     prev.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
       if(!i&&!gravar(raiz+crypto.randomUUID(),x))return;
