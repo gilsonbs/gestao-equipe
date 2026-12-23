@@ -46,3 +46,9 @@ it('responde sobre a equipe e recusa dados fora da semana selecionada',()=>{
  expect(perguntar('Quem trabalha em 31/12?')).toContain('Selecione a semana');
  expect(perguntar('Preciso de reforço?')).toContain('indisponível');
 });
+it('distingue cobertura de colega de uma troca confirmada',()=>{
+ const consultar=(q:string)=>responder(q,d,d,ps,[],[],g,padrao(),new Map(),[],new Map());
+ expect(consultar('Quem pode cobrir Ana?')).toContain('Abaixo do mínimo');
+ expect(consultar('Ana trabalha hoje?')).not.toContain('Bia');
+ expect(consultar('Monte a escala de janeiro')).toContain('Gerar rascunho');
+});
