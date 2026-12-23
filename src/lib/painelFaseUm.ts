@@ -6,6 +6,7 @@ import {almocos,qualidade,historico,preencher,type Plano} from './faseUm';
 import {sincronizar} from './sincronizarEscala';
 import {instalar} from './aplicarEscala';
 import {supabase} from './supabase';
+const copias=new Map<string,string[][]>();
 const curto=(d:string)=>d.slice(5).split('-').reverse().join('/');
 const tabela=(cab:string[],linhas:string[])=>'<div class="pl-grid ac-scroll"><table><thead><tr>'+cab.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+linhas.join('')+'</tbody></table></div>';
 const avisos=(xs:string[])=>'<ul>'+xs.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
@@ -21,7 +22,7 @@ function almoco(el:HTMLElement,d:string,ps:Perfil[],g:Grade,r:Regras){
   if(!equipe.length){el.textContent='Não há turnos de trabalho neste dia.';return}
   el.innerHTML='<form><h3>Gerar intervalos · '+curto(d)+'</h3><p>Horários dos turnos iniciados neste dia. O gerador mantém as pausas existentes e respeita os mínimos por função da faixa de cada pessoa. Duração zero pula a pessoa.</p>'+
     '<div class="ac-flex"><label>De <input type="time" required name="a" value="11:00"></label><label>Até <input type="time" required name="b" value="17:00"></label><label>Máximo simultâneo <input type="number" min="1" max="99" name="max" required value="1"></label></div>'+
-    '<p>Evitar horário de pico (opcional)</p><div class="ac-flex"><label>De <input type="time" name="x"></label><label>Até <input type="time" name="y"></label></div>'+
+    '<p><label><input type="checkbox" name="separar" style="width:auto"> Evitar almoços simultâneos na mesma função</label></p><p>Evitar horário de pico (opcional)</p><div class="ac-flex"><label>De <input type="time" name="x"></label><label>Até <input type="time" name="y"></label></div>'+
     tabela(['Pessoa','Turno','Minutos ou pausa atual'],equipe.map((p,i)=>{
       const k=p.id+d,m=g.get(k)!.modelo!,v=pausas.get(k),{a,b}=janela(m);
       return '<tr><th>'+esc(p.nome)+'</th><td>'+hora(a)+'–'+hora(b)+'</td><td>'+(v?hora(v.inicio)+'–'+hora(v.fim):'<input aria-label="Minutos de '+esc(p.nome)+'" type="number" min="0" max="360" required name="m'+i+'" value="'+(deducoes.get(m.id)??(b-a>=360?60:0))+'">')+'</td></tr>';
@@ -31,7 +32,7 @@ function almoco(el:HTMLElement,d:string,ps:Perfil[],g:Grade,r:Regras){
   form.onsubmit=e=>{
     e.preventDefault();const f=new FormData(form),n=(k:string)=>minuto(String(f.get(k)));
     if(n('a')>=n('b')||!!f.get('x')!==!!f.get('y')||(f.get('x')&&n('x')>=n('y'))){out.textContent='Confira as janelas de horário.';return}
-    const {propostas,avisos:pend}=almocos(d,equipe,g,r,pausas,{inicio:n('a'),fim:n('b'),max:Number(f.get('max')),pico:f.get('x')?[n('x'),n('y')]:undefined,duracoes:new Map(equipe.map((p,i)=>[p.id+d,Number(f.get('m'+i))]))});
+    const {propostas,avisos:pend}=almocos(d,equipe,g,r,pausas,{inicio:n('a'),fim:n('b'),max:Number(f.get('max')),separar:f.has('separar'),pico:f.get('x')?[n('x'),n('y')]:undefined,duracoes:new Map(equipe.map((p,i)=>[p.id+d,Number(f.get('m'+i))]))});
     out.innerHTML='<strong>'+propostas.size+' novas pausas</strong>'+avisos(equipe.flatMap(p=>{const v=propostas.get(p.id+d);return v?[p.nome+' · '+hora(v.inicio)+'–'+hora(v.fim)]:[]}))+avisos(pend);
     if(!propostas.size)return;
     const btn=document.createElement('button');btn.textContent='Usar pausas na cobertura local';
@@ -55,11 +56,11 @@ export async function fase(el:HTMLElement,aba:number,d:string,ps:Perfil[],ts:Ent
   const gerado=raiz+'proposta:'+uid+':'+mes;
   const hist=historico(new Map());
   const keys=ps.map(p=>ds.map(x=>p.id+x));
-  let a=[0,0],b=[0,0],copia:string[][]=[],arrasto=false;
+  let a=[0,0],b=[0,0],copia:string[][]=copias.get(uid)??[],arrasto=false;
   el.innerHTML='<h3>Editor semanal · prévia</h3><p>Arraste ou use Shift + clique para selecionar. Copie um bloco e cole no destino ou preencha a seleção com um turno. As células cadastradas ficam protegidas. Atalhos dentro do editor: Ctrl+C, Ctrl+V, Ctrl+Z e Ctrl+Y.</p>'+
     '<div class="ac-flex"><select aria-label="Turno para preencher">'+modelos.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.nome)+'</option>').join('')+'</select>'+
     ['Preencher','Copiar','Colar','Desfazer','Refazer','Limpar seleção','Salvar prévia','Abrir prévia','Trazer do gerador','Revisar inclusões'].map(n=>'<button type="button">'+n+'</button>').join('')+
-    '</div><p role="status"></p><div class="fu-grade"></div><div class="fu-revisao"></div>';
+    '</div><p role="status"></p><label><input type="checkbox" style="width:auto" class="fu-pintar"> Preencher ao arrastar com o mouse</label><div class="fu-grade"></div><div class="fu-revisao"></div>';
   const sel=el.querySelector('select')!,btn=Array.from(el.querySelectorAll('button'));
   const info=el.querySelector('p[role]')!,grade=el.querySelector<HTMLElement>('.fu-grade')!,out=el.querySelector<HTMLElement>('.fu-revisao')!;
   const revisar=instalar(el,d,uid,ps,ts,regs,modelos,g);
@@ -92,7 +93,10 @@ export async function fase(el:HTMLElement,aba:number,d:string,ps:Perfil[],ts:Ent
   grade.onpointerover=e=>{
     const c=cel(e.target);if(!c||!arrasto||e.buttons!==1)return;b=pos(c);selecionar();
   };
-  grade.onpointerup=()=>{arrasto=false};
+  grade.onpointerup=()=>{
+    if(arrasto && el.querySelector<HTMLInputElement>('.fu-pintar')?.checked)aplicar([[sel.value]]);
+    arrasto=false;
+  };
   grade.onclick=e=>{const c=cel(e.target);if(c && e.detail===0){b=pos(c);if(!e.shiftKey)a=b;selecionar()}};
   function aplicar(val:string[][]){
     if(!val.length||!val[0].length){info.textContent='Copie um turno primeiro.';return}
@@ -109,9 +113,10 @@ export async function fase(el:HTMLElement,aba:number,d:string,ps:Perfil[],ts:Ent
   btn[1].onclick=()=>{
     const m=hist.ler();
     copia=bloco().map(row=>row.map(k=>{const v=g.get(k);return m.get(k)??(v?.tipo==='folga'?modelos.find(x=>x.eh_folga)?.id:v?.modelo?.id)??''}));
-    info.textContent='Bloco copiado no editor. Vazios e ausências serão ignorados.';
+    copias.set(uid,copia);
+    info.textContent='Bloco copiado no editor, disponível entre semanas. Vazios e ausências serão ignorados.';
   };
-  btn[2].onclick=()=>aplicar(copia);
+  btn[2].onclick=()=>aplicar(copia.map(row=>row.map(id=>map.has(id)?id:"")));
   btn[3].onclick=()=>{hist.voltar();desenhar()};
   btn[4].onclick=()=>{hist.avancar();desenhar()};
   btn[5].onclick=()=>aplicar([['limpar']]);
@@ -136,6 +141,7 @@ export async function fase(el:HTMLElement,aba:number,d:string,ps:Perfil[],ts:Ent
   btn[9].onclick=()=>{
     const plano=new Map(g);
     for(const [k,id] of hist.ler()){
+      if(!k.slice(-10).startsWith(mes))continue;
       const m=map.get(id);
       if(m&&!g.has(k))plano.set(k,m.eh_folga?{tipo:'folga',novo:true}:{tipo:'trabalho',modelo:m,novo:true});
     }
