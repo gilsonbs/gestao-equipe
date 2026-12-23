@@ -44,6 +44,13 @@ function almoco(el:HTMLElement,d:string,ps:Perfil[],g:Grade,r:Regras){
 }
 export async function fase(el:HTMLElement,aba:number,d:string,ps:Perfil[],ts:Entrada[],regs:Registro[],r:Regras,uid:string){
   const g=montar(d,ts,regs);
+  if(aba>=12&&!uid){el.textContent='Entre novamente para abrir este recurso.';return}
+  if(aba===13||aba===14){
+    const modulo=await import('./painelFaseDois');
+    if(!el.isConnected)return;
+    if(aba===13)return modulo.ferias(el,uid,d,ps,r);
+    return modulo.banco(el,uid,d,ps,g,ts);
+  }
   if(aba===8)return almoco(el,d,ps,g,r);
   if(aba===9)return nota(el,d,ps,g,r);
   if(aba===11)return sincronizar(el,uid);
@@ -151,9 +158,17 @@ export async function fase(el:HTMLElement,aba:number,d:string,ps:Perfil[],ts:Ent
     revisar(out,plano,q.medidas.reduce((n,x)=>n+x.avisos.length,0));
   };
   el.onkeydown=e=>{
+    if((e.target as Element)?.closest('.fd-modelos'))return;
     if(!(e.ctrlKey||e.metaKey)||e.altKey||e.target===sel)return;
     const i=['','c','v','z','y'].indexOf(e.key.toLowerCase());
     if(i>0){e.preventDefault();btn[i===3&&e.shiftKey?4:i].click();if(grade.contains(e.target as Node)||!document.activeElement||document.activeElement===document.body)grade.querySelector<HTMLElement>('[aria-pressed=true]')?.focus()}
   };
   desenhar();
+  if(aba===12){
+    const modulo=await import('./painelFaseDois');
+    if(!el.isConnected)return;
+    const painel=document.createElement('div');
+    painel.className='fd-modelos';el.prepend(painel);
+    modulo.modelosSemana(painel,uid,ds,ps,g,modelos,hist.ler,(m,msg)=>{hist.editar(m);desenhar(msg)});
+  }
 }
