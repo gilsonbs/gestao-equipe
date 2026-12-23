@@ -84,6 +84,7 @@ export function sincronizar(el:HTMLElement,uid:string){
   form.onsubmit=e=>{e.preventDefault();void executar(async()=>{
     const obj=ler(uid);
     if(!Object.keys(obj).length){msg.textContent='Salve uma preferência ou um rascunho antes de enviar.';return}
+    if(!confirm('Enviar uma nova cópia criptografada com '+Object.keys(obj).length+' conjuntos para o Supabase? As versões anteriores serão mantidas.')){msg.textContent='Envio cancelado.';return}
     const id=prefixo+crypto.randomUUID();
     const valor=await proteger(JSON.stringify(obj),senha.value,id);
     await conta();
