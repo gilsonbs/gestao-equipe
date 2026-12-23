@@ -83,3 +83,28 @@ export function horas(n:number){
   const v=Math.abs(n);
   return (n<0?'−':'')+String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
 }
+
+// Mantém a duração e compara janelas do mesmo ano, sem contar a própria pessoa duas vezes.
+export function sugerirJanela(x:Ferias,ps:Perfil[],periodos:Ferias[],r:Regras){
+  const p=ps.find(v=>v.id===x.id);
+  if(!p||x.inicio>x.fim||x.inicio.slice(0,4)!==x.fim.slice(0,4))return;
+  const c=cargo(p),equipe=ps.filter(q=>cargo(q)===c);
+  const min=Math.max(1,[0,1,2].reduce((n,i)=>n+(r.min[c+i]??0),0));
+  const dias:{dia:string;ocupado:boolean;deficit:number;ausentes:number}[]=[];
+  for(let d=x.inicio;d<=x.inicio.slice(0,4)+'-12-31';d=somar(d,1)){
+    const ids=new Set(periodos.filter(v=>v.inicio<=d&&d<=v.fim).map(v=>v.id));
+    const ausentes=equipe.filter(q=>q.id!==x.id&&ids.has(q.id)).length;
+    dias.push({dia:d,ocupado:ids.has(x.id),deficit:Math.max(0,min-(equipe.length-1-ausentes)),ausentes});
+  }
+  const tamanho=dias.findIndex(t=>t.dia===x.fim)+1;
+  if(!tamanho)return;
+  let melhor:{inicio:string;fim:string;deficit:number;simultaneos:number}|undefined;
+  for(let i=0;i+tamanho<=dias.length;i++){
+    const janela=dias.slice(i,i+tamanho);
+    if(janela.some(v=>v.ocupado))continue;
+    const deficit=janela.reduce((n,v)=>n+v.deficit,0),simultaneos=janela.filter(v=>v.ausentes>0).length;
+    if(!melhor||deficit<melhor.deficit||(deficit===melhor.deficit&&simultaneos<melhor.simultaneos))
+      melhor={inicio:janela[0].dia,fim:janela[tamanho-1].dia,deficit,simultaneos};
+  }
+  return melhor;
+}
