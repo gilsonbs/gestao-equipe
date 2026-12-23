@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {apurar,horas,carregarModelo,modeloSemana,minutosPrevistos,resumoFerias,type Ponto} from '../../src/lib/faseDois';
+import {apurar,horas,carregarModelo,modeloSemana,sugerirJanela,minutosPrevistos,resumoFerias,type Ponto} from '../../src/lib/faseDois';
 import {padrao} from '../../src/lib/analiseEscala';
 import type {Grade,Modelo} from '../../src/lib/planejamento';
 const m:Modelo={id:'m',nome:'Manhã',hora_inicio:'07:00',hora_fim:'15:24',eh_folga:false,ativo:true,cor:'#abc'};
@@ -38,4 +38,9 @@ it('distingue ajuste avulso de dia sem trabalho',()=>{
  expect(apurar({...p,tipo:'ajuste',ajuste:-60}).saldo).toBe(-60);
  expect(apurar({...p,tipo:'sem-jornada'}).saldo).toBe(-444);
  expect(()=>apurar({...p,pausa:500})).toThrow();
+});
+it('sugere a primeira janela com menos conflitos mantendo a duração',()=>{
+ const x=sugerirJanela({id:'a',inicio:'2027-01-01',fim:'2027-01-10'},ps,[{id:'b',inicio:'2027-01-01',fim:'2027-01-03'}],padrao());
+ expect(x?.inicio).toBe('2027-01-04');expect(x?.fim).toBe('2027-01-13');
+ expect(x?.deficit).toBe(0);
 });
