@@ -21,7 +21,7 @@ type Dados=Record<string,string>;
 export function permitido(k:string,uid:string){
   const raiz='gestao-equipe:shifthub:';
   return ['metas','gerador','intervalos'].some(g=>k===raiz+'v1:'+uid+':'+g)||
-    ['lote','editor','proposta'].some(g=>k.startsWith(raiz+g+':'+uid+':'));
+    ['lote','editor','proposta','padroes','ferias','ponto'].some(g=>k.startsWith(raiz+g+':'+uid+':'));
 }
 function ler(uid:string){
   const obj:Dados={};
@@ -35,7 +35,7 @@ function validar(valor:Dados,uid:string){
   }
 }
 export function sincronizar(el:HTMLElement,uid:string){
-  el.innerHTML='<h3>Sincronização por conta</h3><p>Envie uma versão neste dispositivo e abra a mesma versão no outro. Inclui metas, preferências, intervalos, rascunhos salvos e backups de lotes desta conta. A grade e o histórico da loja já ficam no servidor.</p>'+
+  el.innerHTML='<h3>Sincronização por conta</h3><p>Envie uma versão neste dispositivo e abra a mesma versão no outro. Inclui metas, preferências, intervalos, rascunhos salvos, modelos, planos de férias, lançamentos de horas e backups de lotes desta conta. A grade e o histórico da loja já ficam no servidor.</p>'+
     '<p>A tabela compartilhada guarda o conteúdo criptografado. Use uma senha exclusiva de pelo menos 14 caracteres. Guarde-a para abrir a cópia em outro aparelho. Não há recuperação da senha.</p>'+
     '<form class="ac-flex"><label>Senha de sincronização <input required type="password" autocomplete="new-password" minlength="14" style="width:16rem;max-width:100%"></label><button type="submit">Enviar nova versão</button></form>'+
     '<p><select aria-label="Versões na nuvem"></select> <button type="button">Atualizar lista</button> <button type="button">Revisar e importar</button></p><p role="status"></p><details><summary>Recuperar cópia local anterior</summary><div></div></details>';
@@ -57,8 +57,10 @@ export function sincronizar(el:HTMLElement,uid:string){
   function importar(obj:Dados){
     validar(obj,uid);
     const atual=ler(uid);
-    const ks=Object.keys(obj).filter(k=>obj[k]!==atual[k] && !(k.startsWith('gestao-equipe:shifthub:lote:')&&k in atual));
-    if(!ks.length){msg.textContent='Não há diferenças para importar.';return}
+    const ks=Object.keys(obj).filter(k=>obj[k]!==atual[k] && !((k.startsWith('gestao-equipe:shifthub:lote:')||k.startsWith('gestao-equipe:shifthub:ponto:'))&&k in atual));
+    const pontos=Object.keys(obj).filter(k=>k.startsWith('gestao-equipe:shifthub:ponto:') && k in atual && obj[k]!==atual[k]).length;
+    if(pontos)alert(pontos+' lançamentos de horas divergem entre os dispositivos. Os registros locais serão preservados. Confira o extrato antes de compensar.');
+    if(!ks.length){msg.textContent='Nenhuma outra alteração disponível para importar.';return}
     const conflitos=ks.filter(k=>k in atual).length;
     if(!confirm('Importar '+ks.length+' conjuntos locais, incluindo '+conflitos+' substituições? Uma cópia local será criada antes da importação. A escala real não será editada.')){msg.textContent='Importação cancelada.';return}
     const anteriores=Object.fromEntries(ks.map(k=>[k,atual[k]??null]));

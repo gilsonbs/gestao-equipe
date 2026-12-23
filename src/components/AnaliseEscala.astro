@@ -14,6 +14,9 @@
       <button type="button" data-aba="9">Qualidade semanal</button>
       <button type="button" data-aba="10">Editor semanal</button>
       <button type="button" data-aba="11">Sincronizar</button>
+      <button type="button" data-aba="12">Modelos de escala</button>
+      <button type="button" data-aba="13">Férias anuais</button>
+      <button type="button" data-aba="14">Banco de horas</button>
     </nav>
     <p id="ac-status" role="status"></p>
     <small id="ac-persistencia" role="status"></small>
@@ -21,6 +24,12 @@
   </div>
 </details>
 <style is:global>
+  #analise-shift input[type=date] {width:11rem;max-width:100%}
+  #analise-shift .fd-modelos {padding:1rem;border:1px solid var(--border,#ddd);border-radius:.8rem;margin-bottom:1rem}
+  #analise-shift .fd-modelos .ac-flex {margin-block:.65rem}
+  #analise-shift .fd-ano .ac-min {padding:.55rem}
+  #analise-shift .fd-extrato,#analise-shift .fd-saldos {margin-block:1rem}
+
   #analise-shift .fu-grade td {padding:.12rem;user-select:none}
   #analise-shift .fu-grade button {width:100%;min-width:5rem;min-height:2.6rem}
   #analise-shift .fu-grade [aria-pressed=true] {outline:2px solid #0e7490;outline-offset:-1px}
@@ -86,7 +95,7 @@
     if(aba>=8){
       const destino=document.createElement('div'),pagina=aba,dia=iso;
       const sem=periodo(dia).semana;
-      status.textContent=aba===11?'Sincronização manual · Supabase':aba===8?'Dia '+curto(dia):'Semana de '+curto(sem)+' a '+curto(somar(sem,6))+' · Inclui rascunhos';
+      status.textContent=aba===13?'Planejamento de férias · equipe ativa':aba===14?'Banco de horas · '+dia.slice(0,7).split('-').reverse().join('/'):aba===11?'Sincronização manual · Supabase':aba===8?'Dia '+curto(dia):'Semana de '+curto(sem)+' a '+curto(somar(sem,6))+' · Inclui rascunhos';
       view.replaceChildren(destino);
       destino.textContent='Preparando…';
       import('../lib/painelFaseUm').then(m=>{
