@@ -1,7 +1,7 @@
 import {faixa,faixas,cargos,periodo,somar,type Regras} from './analiseEscala';
 import {cargo,janela,hora,type Grade,type Perfil,type Pausa} from './planejamento';
 
-export type Opcoes={inicio:number;fim:number;pico?:[number,number];max:number;duracoes:Map<string,number>};
+export type Opcoes={inicio:number;fim:number;pico?:[number,number];max:number;separar?:boolean;duracoes:Map<string,number>};
 export function almocos(d:string,ps:Perfil[],g:Grade,r:Regras,salvas:Map<string,Pausa>,o:Opcoes){
   const agenda=new Map(salvas),propostas=new Map<string,Pausa>(),avisos:string[]=[];
   const pessoas=ps.filter(p=>g.get(p.id+d)?.modelo);
@@ -19,12 +19,15 @@ export function almocos(d:string,ps:Perfil[],g:Grade,r:Regras,salvas:Map<string,
     const min=r.min[c+faixa(m,r)]??0;
     const minimoAtivo=pares.map(q=>({ ...j(q),min:r.min[c+faixa(g.get(q.id+d)!.modelo!,r)]??0 }));
     let custo=Infinity,escolha=-1;
-    for(let i=Math.max(o.inicio,a+1);i+dur<=Math.min(o.fim,b-1);i+=5){
+    for(let i=Math.ceil(Math.max(o.inicio,a+1)/5)*5;i+dur<=Math.min(o.fim,b-1);i+=5){
       if(o.pico && i<o.pico[1] && i+dur>o.pico[0]) continue;
       let livre=true,ocupacao=0;
       for(let t=i;t<i+dur;t++){
         const fora=pessoas.filter(q=>{const v=agenda.get(q.id+d);return v && v.inicio<=t && t<v.fim}).length;
-        if(fora>=o.max || pares.filter(q=>q!==p && ativos(q,t)).length<minimoAtivo.reduce((n,v)=>t>=v.a&&t<v.b?Math.max(n,v.min):n,min)){livre=false;break}
+        const mesmoSetor=o.separar && pares.some(q=>{
+          const v=agenda.get(q.id+d);return v && v.inicio<=t && t<v.fim;
+        });
+        if(mesmoSetor || fora>=o.max || pares.filter(q=>q!==p && ativos(q,t)).length<minimoAtivo.reduce((n,v)=>t>=v.a&&t<v.b?Math.max(n,v.min):n,min)){livre=false;break}
         ocupacao+=fora;
       }
       const nota=ocupacao*10+Math.abs(i+dur/2-(a+b)/2);
