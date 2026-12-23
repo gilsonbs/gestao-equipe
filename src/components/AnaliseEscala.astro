@@ -10,6 +10,10 @@
       <button type="button" data-aba="5">Visão mensal</button>
       <button type="button" data-aba="6">Gerar rascunho</button>
       <button type="button" data-aba="7">Cartão WhatsApp</button>
+      <button type="button" data-aba="8">Gerar almoços</button>
+      <button type="button" data-aba="9">Qualidade semanal</button>
+      <button type="button" data-aba="10">Editor semanal</button>
+      <button type="button" data-aba="11">Sincronizar</button>
     </nav>
     <p id="ac-status" role="status"></p>
     <small id="ac-persistencia" role="status"></small>
@@ -17,6 +21,14 @@
   </div>
 </details>
 <style is:global>
+  #analise-shift .fu-grade td {padding:.12rem;user-select:none}
+  #analise-shift .fu-grade button {width:100%;min-width:5rem;min-height:2.6rem}
+  #analise-shift .fu-grade [aria-pressed=true] {outline:2px solid #0e7490;outline-offset:-1px}
+  #analise-shift .ac-flex input[type=time] {width:9rem}
+  #analise-shift .ac-corpo select {max-width:100%}
+  #analise-shift .ac-corpo label {max-width:100%}
+  #analise-shift .ac-corpo details ul {padding-inline-start:1.4rem}
+
   #analise-shift .pl-grid {max-height:60vh;isolation:isolate}
   #analise-shift .pl-grid table {border-collapse:separate;border-spacing:0}
   #analise-shift .pl-grid th {position:sticky;left:0;background:#eff6ff;color:#153047;z-index:1}
@@ -71,6 +83,17 @@
   function mostrar(){
     abas.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===aba)));
     if(!iso) return;
+    if(aba>=8){
+      const destino=document.createElement('div'),pagina=aba,dia=iso;
+      const sem=periodo(dia).semana;
+      status.textContent=aba===11?'Sincronização manual · Supabase':aba===8?'Dia '+curto(dia):'Semana de '+curto(sem)+' a '+curto(somar(sem,6))+' · Inclui rascunhos';
+      view.replaceChildren(destino);
+      destino.textContent='Preparando…';
+      import('../lib/painelFaseUm').then(m=>{
+        if(destino.isConnected)return m.fase(destino,pagina,dia,pessoas,turnos,registros,regras,gestorDaAnalise);
+      }).catch(()=>{destino.textContent='Não foi possível preparar esta ferramenta. Tente novamente.'});
+      return;
+    }
     if(aba>=4){
       const {semana}=periodo(iso);
       status.textContent=(aba===4?'Dia '+curto(iso):aba===7?'Semana de '+curto(semana):'Mês '+iso.slice(0,7).split('-').reverse().join('/'))+
