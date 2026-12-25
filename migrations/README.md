@@ -23,6 +23,7 @@ sem nenhum trecho selecionado.
 | 015 | `015-perfis-e-views-publicas.sql` | Papéis gestor/operador, views públicas, troca atômica |
 | 016 | `016-fecha-leitura-publica.sql` | Fecha a leitura anônima de dados pessoais e vendas |
 | 017 | `017-ocorrencias.sql` | Ocorrências, transferências, notas de devolução e comunicações |
+| 018 | `018-web-push.sql` | Inscrições privadas e auditoria de teste Web Push |
 
 ## Em que versão está o meu banco?
 
@@ -43,7 +44,7 @@ ele já corresponde a todas as migrations acima aplicadas.
 
 ## Testes
 
-O CI instala o `schema.sql` num Postgres, reaplica 015, 016 e 017 (elas precisam
+O CI instala o `schema.sql` num Postgres, reaplica 015, 016, 017 e 018 (elas precisam
 poder rodar duas vezes sem erro) e executa `tests/sql/90-rls.sql`, que
 confere o que anônimo, operador e gestor podem ler e escrever. Para rodar
 localmente:

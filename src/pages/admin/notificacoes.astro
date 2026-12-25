@@ -1,0 +1,96 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
+---
+<AdminLayout title="Notificações" active="notificacoes" papel="gestor">
+  <section class="card" id="push-panel" data-public-key={publicKey} style="margin-bottom:var(--sp-4)">
+    <div class="card-body">
+      <h2>Notificações neste dispositivo</h2>
+      <p id="push-status" role="status">Verificando…</p>
+      <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+        <button class="btn btn-primary" id="push-enable" type="button" hidden>Ativar</button>
+        <button class="btn btn-ghost" id="push-disable" type="button" hidden>Desativar</button>
+        <button class="btn btn-ghost" id="push-test" type="button" hidden>Enviar teste para este dispositivo</button>
+      </div>
+      <p class="form-hint">O teste envia apenas para este navegador. A aceitação pelo serviço de Push não confirma que a notificação apareceu na tela.</p>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-body">
+      <h2>Últimos testes</h2>
+      <div id="push-history" role="status">Carregando…</div>
+    </div>
+  </section>
+</AdminLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase';
+  import { enablePush, disablePush, pushSupported } from '../../lib/web-push';
+
+  const status = document.getElementById('push-status')!;
+  const publicKey = (document.getElementById('push-panel') as HTMLElement).dataset.publicKey ?? '';
+  const enable = document.getElementById('push-enable') as HTMLButtonElement;
+  const disable = document.getElementById('push-disable') as HTMLButtonElement;
+  const test = document.getElementById('push-test') as HTMLButtonElement;
+  const history = document.getElementById('push-history')!;
+  let currentId: string | null = null;
+  let busy = false;
+
+  async function refresh() {
+    if (!pushSupported()) {
+      status.textContent = 'Este navegador não oferece Web Push neste contexto. Use HTTPS e, no iPhone, abra o app instalado na Tela de Início.';
+      return;
+    }
+    if (!publicKey) {
+      status.textContent = 'A chave pública VAPID ainda não foi configurada no site.';
+      return;
+    }
+    const scope = new URL(import.meta.env.BASE_URL, location.origin).href;
+    const reg = await navigator.serviceWorker.getRegistration(scope);
+    const sub = await reg?.pushManager.getSubscription();
+    currentId = null;
+    if (sub) {
+      const { data, error } = await supabase.from('push_inscricoes').select('id').eq('endpoint', sub.endpoint).maybeSingle();
+      if (error) throw error;
+      currentId = data?.id ?? null;
+    }
+    status.textContent = currentId ? 'Ativadas neste dispositivo.' : sub ? 'Inscrição local sem registro. Ative novamente para sincronizar.' : 'Desativadas neste dispositivo.';
+    enable.hidden = !!currentId;
+    disable.hidden = !sub;
+    test.hidden = !currentId;
+    const { data, error } = await supabase.from('push_entregas')
+      .select('criado_em,estado,http_status').order('criado_em', { ascending: false }).limit(10);
+    if (error) throw error;
+    history.replaceChildren();
+    if (!data?.length) { history.textContent = 'Nenhum teste registrado.'; return; }
+    const list = document.createElement('ul');
+    for (const item of data) {
+      const li = document.createElement('li');
+      const label = item.estado === 'aceito' ? 'Aceito pelo serviço' : item.estado === 'expirado' ? 'Inscrição expirada' : 'Falhou';
+      li.textContent = `${new Date(item.criado_em).toLocaleString('pt-BR')} · ${label}${item.http_status ? ` (HTTP ${item.http_status})` : ''}`;
+      list.append(li);
+    }
+    history.append(list);
+  }
+
+  async function run(task: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    for (const button of [enable, disable, test]) (button as HTMLButtonElement).disabled = true;
+    try { await task(); await refresh(); }
+    catch (error) {
+      await refresh().catch(() => {});
+      status.textContent = error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
+    }
+    finally { busy = false; for (const button of [enable, disable, test]) (button as HTMLButtonElement).disabled = false; }
+  }
+
+  enable.addEventListener('click', () => run(() => enablePush(publicKey)));
+  disable.addEventListener('click', () => run(disablePush));
+  test.addEventListener('click', () => run(async () => {
+    if (!currentId) throw new Error('Ative este dispositivo primeiro.');
+    const { data, error } = await supabase.functions.invoke('send-push', { body: { subscriptionId: currentId } });
+    if (error || data?.state !== 'aceito') throw new Error(data?.error ?? 'O serviço de Push não aceitou o teste. Consulte o histórico.');
+  }));
+  refresh().catch(() => { status.textContent = 'Não foi possível consultar as notificações.'; });
+</script>
