@@ -1,6 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { deliveryState, validPushEndpoint } from './security.ts';
+import {
+  COLLECTIVE_BODY, COLLECTIVE_TITLE, MAX_RECIPIENTS,
+  collectManagerSubscriptions, processCollective, validExpectedCount,
+  type PushSubscriptionRow,
+} from './collective.ts';
 
 const origin = Deno.env.get('PUSH_ALLOWED_ORIGIN');
 const cors = {
@@ -44,6 +49,97 @@ Deno.serve(async (req) => {
 
   let body: unknown;
   try { body = await req.json(); } catch { return reply(400, { error: 'JSON inválido.' }); }
+  const action = typeof body === 'object' && body !== null && 'action' in body
+    ? (body as { action: unknown }).action : null;
+  if (action === 'preview-collective' || action === 'send-collective') {
+    const pageAfter = async (cursor: string | null, size: number): Promise<PushSubscriptionRow[]> => {
+      let query = admin.from('push_inscricoes').select('id,user_id,endpoint,p256dh,auth_secret')
+        .order('id', { ascending: true }).limit(size);
+      if (cursor) query = query.gt('id', cursor);
+      const { data, error } = await query;
+      if (error || !data) throw new Error('Falha ao consultar inscrições.');
+      return data;
+    };
+    const managerIds = async (userIds: string[]): Promise<Set<string>> => {
+      if (!userIds.length) return new Set();
+      const { data, error } = await admin.from('perfis').select('user_id')
+        .in('user_id', userIds).eq('papel', 'gestor');
+      if (error || !data) throw new Error('Falha ao consultar permissões.');
+      return new Set(data.map(row => row.user_id));
+    };
+    let audience;
+    try { audience = await collectManagerSubscriptions(pageAfter, managerIds); }
+    catch { return reply(503, { error: 'Não foi possível conferir o público.' }); }
+    if (audience.tooMany) return reply(409, {
+      error: `O limite seguro de ${MAX_RECIPIENTS} dispositivos ou de varredura foi atingido. Nenhuma notificação foi enviada.`,
+    });
+    const count = audience.subscriptions.length;
+    if (action === 'preview-collective') {
+      const { data: last, error } = await admin.from('push_disparos_coletivos')
+        .select('criado_em').order('criado_em', { ascending: false }).limit(1).maybeSingle();
+      if (error) return reply(503, { error: 'Não foi possível consultar o limite de envio.' });
+      const nextAllowedAt = last && Date.parse(last.criado_em) + 86_400_000 > Date.now()
+        ? new Date(Date.parse(last.criado_em) + 86_400_000).toISOString() : null;
+      return reply(200, { count, maxRecipients: MAX_RECIPIENTS, nextAllowedAt });
+    }
+    const expectedCount = typeof body === 'object' && body !== null && 'expectedCount' in body
+      ? (body as { expectedCount: unknown }).expectedCount : null;
+    if (!validExpectedCount(expectedCount) || expectedCount !== count) {
+      return reply(409, { error: 'O público mudou. Confira novamente antes de enviar.' });
+    }
+    try { webpush.setVapidDetails(subject, publicKey, privateKey); }
+    catch { return reply(503, { error: 'Configuração VAPID inválida.' }); }
+    const { data: dispatchId, error: reserveError } = await admin.rpc('reservar_teste_push_coletivo', {
+      p_gestor_id: user.id, p_total: count,
+    });
+    if (reserveError) return reply(503, { error: 'Não foi possível reservar o teste coletivo.' });
+    if (!dispatchId) return reply(429, { error: 'Já houve teste coletivo nas últimas 24 horas.' });
+
+    const summary = await processCollective(audience.subscriptions, {
+      getActive: async ids => {
+        const { data, error } = await admin.from('push_inscricoes')
+          .select('id,user_id,endpoint,p256dh,auth_secret').in('id', ids);
+        if (error || !data) throw new Error('Falha ao conferir inscrições.');
+        return data;
+      },
+      managerIds,
+      send: async row => {
+        try {
+          const response = await webpush.sendNotification({
+            endpoint: row.endpoint,
+            keys: { p256dh: row.p256dh, auth: row.auth_secret },
+          }, JSON.stringify({ title: COLLECTIVE_TITLE, body: COLLECTIVE_BODY,
+            url: './admin/notificacoes/', tag: 'push-teste-coletivo' }),
+          { TTL: 60, contentEncoding: 'aes128gcm', timeout: 5000 });
+          return response.statusCode;
+        } catch (error) {
+          return typeof error === 'object' && error !== null && 'statusCode' in error &&
+            typeof error.statusCode === 'number' ? error.statusCode : null;
+        }
+      },
+      audit: async (row, state, status) => {
+        const { error } = await admin.from('push_entregas').insert({
+          user_id: row.user_id, inscricao_id: row.id, titulo: COLLECTIVE_TITLE,
+          estado: state, http_status: status,
+        });
+        return !error;
+      },
+      removeExpired: async row => {
+        const { error } = await admin.from('push_inscricoes')
+          .delete().eq('id', row.id).eq('user_id', row.user_id);
+        return !error;
+      },
+    });
+    const { error: finishError } = await admin.from('push_disparos_coletivos').update({
+      concluido_em: new Date().toISOString(),
+      estado: summary.incomplete || summary.skipped ? 'parcial' : 'concluido',
+      aceitos: summary.accepted, falhos: summary.failed, expirados: summary.expired,
+    }).eq('id', dispatchId);
+    if (finishError) return reply(503, { error: 'Teste encerrado, mas o resumo não pôde ser salvo.' });
+    return reply(200, { ...summary,
+      message: 'Aceitação pelo serviço de Push não garante exibição no dispositivo.' });
+  }
+  if (action !== null) return reply(400, { error: 'Ação inválida.' });
   const subscriptionId = typeof body === 'object' && body !== null && 'subscriptionId' in body
     ? (body as { subscriptionId: unknown }).subscriptionId : null;
   if (typeof subscriptionId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(subscriptionId)) {

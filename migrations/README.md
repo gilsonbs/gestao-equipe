@@ -24,6 +24,7 @@ sem nenhum trecho selecionado.
 | 016 | `016-fecha-leitura-publica.sql` | Fecha a leitura anônima de dados pessoais e vendas |
 | 017 | `017-ocorrencias.sql` | Ocorrências, transferências, notas de devolução e comunicações |
 | 018 | `018-web-push.sql` | Inscrições privadas e auditoria de teste Web Push |
+| 019 | `019-push-coletivo.sql` | Reserva atômica e limite de teste coletivo |
 
 ## Em que versão está o meu banco?
 
@@ -44,7 +45,7 @@ ele já corresponde a todas as migrations acima aplicadas.
 
 ## Testes
 
-O CI instala o `schema.sql` num Postgres, reaplica 015, 016, 017 e 018 (elas precisam
+O CI instala o `schema.sql` num Postgres, reaplica 015, 016, 017, 018 e 019 (elas precisam
 poder rodar duas vezes sem erro) e executa `tests/sql/90-rls.sql`, que
 confere o que anônimo, operador e gestor podem ler e escrever. Para rodar
 localmente:
@@ -55,7 +56,7 @@ PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres ./tests/sql/rodar.sh
 
 ## Regras para novas migrations
 
-1. Número seguinte ao último (018, 019…), nunca reaproveitar.
+1. Número seguinte ao último (020…), nunca reaproveitar.
 2. Envolver em `BEGIN; … COMMIT;` e usar `IF NOT EXISTS` / `DROP … IF EXISTS`
    para que reaplicar não quebre nada.
 3. Terminar com `INSERT INTO public.controle_migracoes …`.

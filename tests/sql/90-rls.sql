@@ -260,4 +260,33 @@ RESET ROLE;
 SELECT pg_temp.ok((SELECT inscricao_id FROM public.push_entregas LIMIT 1) IS NULL,
   'remoção de inscrição preserva o histórico');
 
+-- ---------- Teste coletivo 019 ----------
+SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class
+  WHERE oid = 'public.push_disparos_coletivos'::regclass), 'reservas coletivas têm RLS');
+SET ROLE anon;
+SELECT pg_temp.falha('SELECT * FROM public.push_disparos_coletivos',
+  'anônimo não lê reservas coletivas');
+SELECT pg_temp.falha($$SELECT public.reservar_teste_push_coletivo(
+  '00000000-0000-0000-0000-0000000000a1', 1)$$, 'anônimo não reserva envio');
+RESET ROLE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
+SELECT pg_temp.falha('SELECT * FROM public.push_disparos_coletivos',
+  'gestor não lê reservas internas');
+SELECT pg_temp.falha($$SELECT public.reservar_teste_push_coletivo(
+  '00000000-0000-0000-0000-0000000000a1', 1)$$, 'gestor não contorna a função');
+RESET ROLE;
+SET ROLE service_role;
+SELECT pg_temp.falha($$SELECT public.reservar_teste_push_coletivo(
+  '00000000-0000-0000-0000-0000000000b2', 1)$$, 'backend não reserva para operador');
+SELECT pg_temp.falha($$SELECT public.reservar_teste_push_coletivo(
+  '00000000-0000-0000-0000-0000000000a1', 101)$$, 'backend respeita limite de 100');
+SELECT pg_temp.ok(public.reservar_teste_push_coletivo(
+  '00000000-0000-0000-0000-0000000000a1', 2) IS NOT NULL,
+  'backend reserva primeiro teste coletivo');
+SELECT pg_temp.ok(public.reservar_teste_push_coletivo(
+  '00000000-0000-0000-0000-0000000000a1', 2) IS NULL,
+  'reserva bloqueia repetição dentro de 24 horas');
+RESET ROLE;
+
 \echo 'Todos os testes de RLS passaram.'
