@@ -6,6 +6,7 @@ describe('Web Push: destinos de envio', () => {
     'https://fcm.googleapis.com/fcm/send/abc_123:xyz',
     'https://updates.push.services.mozilla.com/wpush/v2/abc_123',
     'https://web.push.apple.com/Qabc_123',
+    'https://wns2-bl2p.notify.windows.com/w/?token=abc%2F123%3D',
   ])('aceita endpoint de provedor conhecido: %s', endpoint => {
     expect(validPushEndpoint(endpoint)).toBe(true);
   });
@@ -21,6 +22,14 @@ describe('Web Push: destinos de envio', () => {
     'https://fcm.googleapis.com/fcm/send/../admin',
     'https://fcm.googleapis.com/fcm/send/abc#fragment',
     'https://web.push.apple.com/Qabc%2f..',
+    'http://wns2-bl2p.notify.windows.com/w/?token=abc',
+    'https://wns2-bl2p.notify.windows.com.evil.test/w/?token=abc',
+    'https://wns2-bl2p.notify.windows.com/other/?token=abc',
+    'https://wns2-bl2p.notify.windows.com/w/?token=abc&redirect=http://localhost',
+    'https://wns2-bl2p.notify.windows.com/w/?token=',
+    'https://wns2-bl2p.notify.windows.com/w/?token=abc%ZZ',
+    'https://user:pass@wns2-bl2p.notify.windows.com/w/?token=abc',
+    'https://wns2-bl2p.notify.windows.com/w/?token=abc#fragment',
   ])('bloqueia endpoint inseguro: %s', endpoint => {
     expect(validPushEndpoint(endpoint)).toBe(false);
   });

@@ -9,6 +9,7 @@ export function validPushEndpoint(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 4096) return false;
   try {
     const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash && /^wns[0-9]+-[a-z0-9]+\.notify\.windows\.com$/.test(url.hostname) && url.pathname === '/w/' && /^\?token=(?:[A-Za-z0-9_+\/=-]|%[0-9A-Fa-f]{2})+$/.test(url.search)) return true;
     return url.protocol === 'https:' && !url.username && !url.password &&
       !url.port && !url.hash && !url.search &&
       Object.hasOwn(PROVIDERS, url.hostname) && PROVIDERS[url.hostname].test(url.pathname);
