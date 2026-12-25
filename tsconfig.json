@@ -5,6 +5,7 @@
     "paths": {
       "@lib/*": ["src/lib/*"]
     }
-  }
+  },
+  "exclude": ["dist", "node_modules", "supabase/functions"]
 }
 

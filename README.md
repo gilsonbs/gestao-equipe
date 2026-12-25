@@ -272,6 +272,12 @@ O site é um PWA: no Chrome do Android, menu **⋮ → Instalar app**; no iPhone
 **Compartilhar → Adicionar à Tela de Início**. Sem internet, abre a última
 versão vista. O botão 🌙/☀️ alterna o tema escuro.
 
+## Teste de Web Push
+
+Gestores podem ativar notificações no próprio dispositivo e enviar um teste
+pela tela **Admin → Notificações**. Configuração e implantação estão em
+[`docs/web-push.md`](./docs/web-push.md).
+
 ## Exportar ShiftHub para o calendário
 
 Execute as migrações 012 e 013 no SQL Editor do Supabase, após a 011.

@@ -210,4 +210,54 @@ SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.c
 SELECT pg_temp.falha('SELECT * FROM public.ocorrencias', 'anônimo não lê ocorrências');
 RESET ROLE;
 
+-- ---------- Web Push 018 ----------
+SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.push_inscricoes'::regclass),
+  'inscrições têm RLS');
+SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.push_entregas'::regclass),
+  'entregas têm RLS');
+SET ROLE anon;
+SELECT pg_temp.falha('SELECT * FROM public.push_inscricoes', 'anônimo não lê inscrições');
+SELECT pg_temp.falha('SELECT * FROM public.push_entregas', 'anônimo não lê entregas');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
+INSERT INTO public.push_inscricoes (id, endpoint, p256dh, auth_secret)
+VALUES ('60000000-0000-0000-0000-000000000001', 'https://fcm.googleapis.com/fcm/send/teste', repeat('A',87), repeat('B',22));
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1, 'gestor vê a própria inscrição');
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (user_id, endpoint, p256dh, auth_secret)
+  VALUES ('00000000-0000-0000-0000-0000000000b2', 'https://fcm.googleapis.com/fcm/send/outro', repeat('A',87), repeat('B',22))$$,
+  'gestor não inscreve outro usuário');
+SELECT pg_temp.falha($$INSERT INTO public.push_entregas (titulo, estado) VALUES ('x', 'aceito')$$,
+  'navegador não cria auditoria');
+SELECT pg_temp.falha($$UPDATE public.push_inscricoes SET endpoint = 'https://fcm.googleapis.com/fcm/send/alterado'$$,
+  'navegador não altera inscrição');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0, 'operador não vê inscrições');
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_entregas) = 0, 'operador não vê entregas');
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (endpoint, p256dh, auth_secret)
+  VALUES ('https://fcm.googleapis.com/fcm/send/operador', repeat('A',87), repeat('B',22))$$,
+  'operador não inscreve dispositivo');
+RESET ROLE;
+
+INSERT INTO public.push_entregas (user_id, inscricao_id, titulo, estado, http_status)
+VALUES ('00000000-0000-0000-0000-0000000000a1', '60000000-0000-0000-0000-000000000001', 'Teste', 'expirado', 410);
+UPDATE public.perfis SET papel = 'gestor' WHERE user_id = '00000000-0000-0000-0000-0000000000c3';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c3', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0, 'outro gestor não vê inscrição alheia');
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_entregas) = 0, 'outro gestor não vê entrega alheia');
+DELETE FROM public.push_inscricoes;
+RESET ROLE;
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1, 'outro gestor não remove inscrição alheia');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
+DELETE FROM public.push_inscricoes WHERE id = '60000000-0000-0000-0000-000000000001';
+RESET ROLE;
+SELECT pg_temp.ok((SELECT inscricao_id FROM public.push_entregas LIMIT 1) IS NULL,
+  'remoção de inscrição preserva o histórico');
+
 \echo 'Todos os testes de RLS passaram.'

@@ -34,7 +34,7 @@ const base = import.meta.env.BASE_URL;
 </script>
 
 <script is:inline define:vars={{ base }}>
-  if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+  if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register(base + 'sw.js', { scope: base }).catch(function () {});
     });
