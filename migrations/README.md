@@ -23,6 +23,7 @@ sem nenhum trecho selecionado.
 | 015 | `015-perfis-e-views-publicas.sql` | Papéis gestor/operador, views públicas, troca atômica |
 | 016 | `016-fecha-leitura-publica.sql` | Fecha a leitura anônima de dados pessoais e vendas |
 | 017 | `017-ocorrencias.sql` | Ocorrências, transferências, notas de devolução e comunicações |
+| 018 | `018-web-push.sql` | Inscrições privadas e auditoria de teste Web Push (em desenvolvimento) |
 
 ## Em que versão está o meu banco?
 
