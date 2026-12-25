@@ -10,9 +10,9 @@ function decodeKey(key: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 }
 
-async function requireManager() {
-  const { data, error } = await supabase.rpc('eh_gestor');
-  if (error || data !== true) throw new Error('Apenas gestores podem ativar o teste.');
+async function requireMember() {
+  const { data, error } = await supabase.rpc('eh_membro');
+  if (error || data !== true) throw new Error('É preciso ter um perfil ativo para receber notificações.');
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
@@ -29,7 +29,7 @@ export async function enablePush(publicKey: string): Promise<void> {
   if (key.length !== 65 || key[0] !== 4) throw new Error('Chave VAPID inválida.');
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('Permissão de notificações não concedida.');
-  await requireManager();
+  await requireMember();
   const reg = await registration();
   let sub = await reg.pushManager.getSubscription();
   const created = !sub;
@@ -44,6 +44,7 @@ export async function enablePush(publicKey: string): Promise<void> {
       const { error } = await supabase.from('push_inscricoes').insert({
         endpoint: json.endpoint, p256dh: json.keys.p256dh, auth_secret: json.keys.auth,
       });
+      if (error?.code === '23505') throw new Error('Este navegador já está vinculado a outra conta. Entre com a conta que o ativou para desativar.');
       if (error) throw error;
     }
   } catch (error) {
@@ -53,10 +54,14 @@ export async function enablePush(publicKey: string): Promise<void> {
 }
 
 export async function disablePush(): Promise<void> {
-  await requireManager();
+  await requireMember();
   const sub = await (await registration()).pushManager.getSubscription();
   if (!sub) return;
-  const { error } = await supabase.from('push_inscricoes').delete().eq('endpoint', sub.endpoint);
+  const { data: owned, error: readError } = await supabase.from('push_inscricoes')
+    .select('id').eq('endpoint', sub.endpoint).maybeSingle();
+  if (readError) throw readError;
+  if (!owned) throw new Error('Este dispositivo não está inscrito nesta conta.');
+  const { error } = await supabase.from('push_inscricoes').delete().eq('id', owned.id);
   if (error) throw error;
   if (!await sub.unsubscribe()) throw new Error('Não foi possível cancelar a inscrição local.');
 }

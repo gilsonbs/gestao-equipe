@@ -3,8 +3,8 @@ import webpush from 'npm:web-push@3.6.7';
 import { deliveryState, validPushEndpoint } from './security.ts';
 import {
   COLLECTIVE_BODY, COLLECTIVE_TITLE, MAX_RECIPIENTS,
-  collectManagerSubscriptions, processCollective, validExpectedCount,
-  type PushSubscriptionRow,
+  collectEligibleSubscriptions, processCollective, validExpectedCount,
+  type EligibleRole, type PushSubscriptionRow,
 } from './collective.ts';
 
 const origin = Deno.env.get('PUSH_ALLOWED_ORIGIN');
@@ -60,15 +60,15 @@ Deno.serve(async (req) => {
       if (error || !data) throw new Error('Falha ao consultar inscrições.');
       return data;
     };
-    const managerIds = async (userIds: string[]): Promise<Set<string>> => {
-      if (!userIds.length) return new Set();
-      const { data, error } = await admin.from('perfis').select('user_id')
-        .in('user_id', userIds).eq('papel', 'gestor');
+    const eligibleRoles = async (userIds: string[]): Promise<Map<string, EligibleRole>> => {
+      if (!userIds.length) return new Map();
+      const { data, error } = await admin.from('perfis').select('user_id,papel')
+        .in('user_id', userIds).in('papel', ['gestor', 'operador']);
       if (error || !data) throw new Error('Falha ao consultar permissões.');
-      return new Set(data.map(row => row.user_id));
+      return new Map(data.map(row => [row.user_id, row.papel as EligibleRole]));
     };
     let audience;
-    try { audience = await collectManagerSubscriptions(pageAfter, managerIds); }
+    try { audience = await collectEligibleSubscriptions(pageAfter, eligibleRoles); }
     catch { return reply(503, { error: 'Não foi possível conferir o público.' }); }
     if (audience.tooMany) return reply(409, {
       error: `O limite seguro de ${MAX_RECIPIENTS} dispositivos ou de varredura foi atingido. Nenhuma notificação foi enviada.`,
@@ -80,11 +80,17 @@ Deno.serve(async (req) => {
       if (error) return reply(503, { error: 'Não foi possível consultar o limite de envio.' });
       const nextAllowedAt = last && Date.parse(last.criado_em) + 86_400_000 > Date.now()
         ? new Date(Date.parse(last.criado_em) + 86_400_000).toISOString() : null;
-      return reply(200, { count, maxRecipients: MAX_RECIPIENTS, nextAllowedAt });
+      return reply(200, { count, managers: audience.managers, operators: audience.operators,
+        maxRecipients: MAX_RECIPIENTS, nextAllowedAt });
     }
     const expectedCount = typeof body === 'object' && body !== null && 'expectedCount' in body
       ? (body as { expectedCount: unknown }).expectedCount : null;
-    if (!validExpectedCount(expectedCount) || expectedCount !== count) {
+    const expectedManagers = typeof body === 'object' && body !== null && 'expectedManagers' in body
+      ? (body as { expectedManagers: unknown }).expectedManagers : null;
+    const expectedOperators = typeof body === 'object' && body !== null && 'expectedOperators' in body
+      ? (body as { expectedOperators: unknown }).expectedOperators : null;
+    if (!validExpectedCount(expectedCount) || expectedCount !== count ||
+      expectedManagers !== audience.managers || expectedOperators !== audience.operators) {
       return reply(409, { error: 'O público mudou. Confira novamente antes de enviar.' });
     }
     try { webpush.setVapidDetails(subject, publicKey, privateKey); }
@@ -102,7 +108,13 @@ Deno.serve(async (req) => {
         if (error || !data) throw new Error('Falha ao conferir inscrições.');
         return data;
       },
-      managerIds,
+      eligibleRoles,
+      senderAuthorized: async () => {
+        const { data, error } = await admin.from('perfis').select('papel')
+          .eq('user_id', user.id).maybeSingle();
+        if (error) throw new Error('Falha ao conferir gestor.');
+        return data?.papel === 'gestor';
+      },
       send: async row => {
         try {
           const response = await webpush.sendNotification({

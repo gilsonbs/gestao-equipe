@@ -210,7 +210,7 @@ SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.c
 SELECT pg_temp.falha('SELECT * FROM public.ocorrencias', 'anônimo não lê ocorrências');
 RESET ROLE;
 
--- ---------- Web Push 018 ----------
+-- ---------- Web Push 018 + opt-in da equipe 020 ----------
 SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.push_inscricoes'::regclass),
   'inscrições têm RLS');
 SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.push_entregas'::regclass),
@@ -236,15 +236,60 @@ RESET ROLE;
 
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
-SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0, 'operador não vê inscrições');
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0, 'operador não vê inscrição de gestor');
 SELECT pg_temp.ok((SELECT count(*) FROM public.push_entregas) = 0, 'operador não vê entregas');
-SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (endpoint, p256dh, auth_secret)
-  VALUES ('https://fcm.googleapis.com/fcm/send/operador', repeat('A',87), repeat('B',22))$$,
-  'operador não inscreve dispositivo');
+INSERT INTO public.push_inscricoes (id, endpoint, p256dh, auth_secret)
+VALUES ('60000000-0000-0000-0000-000000000002',
+  'https://fcm.googleapis.com/fcm/send/operador', repeat('A',87), repeat('B',22));
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1,
+  'operador ativa a própria inscrição');
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (user_id, endpoint, p256dh, auth_secret)
+  VALUES ('00000000-0000-0000-0000-0000000000a1',
+    'https://fcm.googleapis.com/fcm/send/forjada', repeat('A',87), repeat('B',22))$$,
+  'operador não ativa inscrição de gestor');
+DELETE FROM public.push_inscricoes WHERE id = '60000000-0000-0000-0000-000000000001';
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1,
+  'operador não desativa inscrição de gestor');
+SELECT pg_temp.falha($$UPDATE public.push_inscricoes SET user_id =
+  '00000000-0000-0000-0000-0000000000a1'$$, 'operador não transfere inscrição');
 RESET ROLE;
 
 INSERT INTO public.push_entregas (user_id, inscricao_id, titulo, estado, http_status)
-VALUES ('00000000-0000-0000-0000-0000000000a1', '60000000-0000-0000-0000-000000000001', 'Teste', 'expirado', 410);
+VALUES
+  ('00000000-0000-0000-0000-0000000000a1', '60000000-0000-0000-0000-000000000001', 'Teste', 'expirado', 410),
+  ('00000000-0000-0000-0000-0000000000b2', '60000000-0000-0000-0000-000000000002', 'Teste', 'aceito', 201);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_entregas) = 1,
+  'operador vê somente o próprio resultado');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c3', false);
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (endpoint, p256dh, auth_secret)
+  VALUES ('https://fcm.googleapis.com/fcm/send/semperfil', repeat('A',87), repeat('B',22))$$,
+  'conta sem perfil não faz opt-in');
+RESET ROLE;
+
+DELETE FROM public.perfis WHERE user_id = '00000000-0000-0000-0000-0000000000b2';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0,
+  'perfil revogado perde acesso à inscrição');
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_entregas) = 0,
+  'perfil revogado perde acesso ao histórico');
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (endpoint, p256dh, auth_secret)
+  VALUES ('https://fcm.googleapis.com/fcm/send/revogado', repeat('A',87), repeat('B',22))$$,
+  'perfil revogado não reativa inscrição');
+RESET ROLE;
+INSERT INTO public.perfis (user_id, papel) VALUES
+  ('00000000-0000-0000-0000-0000000000b2', 'operador');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1,
+  'inscrição preservada após restauração do perfil');
+RESET ROLE;
+
 UPDATE public.perfis SET papel = 'gestor' WHERE user_id = '00000000-0000-0000-0000-0000000000c3';
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c3', false);
@@ -252,13 +297,23 @@ SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0, 'outro gest
 SELECT pg_temp.ok((SELECT count(*) FROM public.push_entregas) = 0, 'outro gestor não vê entrega alheia');
 DELETE FROM public.push_inscricoes;
 RESET ROLE;
-SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1, 'outro gestor não remove inscrição alheia');
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 2, 'outro gestor não remove inscrição alheia');
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
 DELETE FROM public.push_inscricoes WHERE id = '60000000-0000-0000-0000-000000000001';
 RESET ROLE;
-SELECT pg_temp.ok((SELECT inscricao_id FROM public.push_entregas LIMIT 1) IS NULL,
+SELECT pg_temp.ok((SELECT inscricao_id FROM public.push_entregas
+  WHERE user_id = '00000000-0000-0000-0000-0000000000a1') IS NULL,
   'remoção de inscrição preserva o histórico');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+DELETE FROM public.push_inscricoes WHERE id = '60000000-0000-0000-0000-000000000002';
+RESET ROLE;
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0,
+  'operador desativa a própria inscrição');
+SELECT pg_temp.ok((SELECT inscricao_id FROM public.push_entregas
+  WHERE user_id = '00000000-0000-0000-0000-0000000000b2') IS NULL,
+  'desativação do operador preserva o próprio histórico');
 
 -- ---------- Teste coletivo 019 ----------
 SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class

@@ -1,6 +1,6 @@
 -- =============================================
 -- Schema: Gestão de Equipe — estado ATUAL completo (equivale às
--- migrations 001 a 019 aplicadas em sequência).
+-- migrations 001 a 020 aplicadas em sequência).
 --
 -- Execute no Supabase SQL Editor apenas em um banco NOVO.
 --
@@ -920,8 +920,8 @@ GRANT ALL ON public.push_inscricoes TO service_role;
 DROP POLICY IF EXISTS push_inscricoes_proprias ON public.push_inscricoes;
 CREATE POLICY push_inscricoes_proprias ON public.push_inscricoes
   FOR ALL TO authenticated
-  USING (user_id = (select auth.uid()) AND (select public.eh_gestor()))
-  WITH CHECK (user_id = (select auth.uid()) AND (select public.eh_gestor()));
+  USING (user_id = (select auth.uid()) AND (select public.eh_membro()))
+  WITH CHECK (user_id = (select auth.uid()) AND (select public.eh_membro()));
 
 CREATE TABLE IF NOT EXISTS public.push_entregas (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -939,7 +939,7 @@ GRANT ALL ON public.push_entregas TO service_role;
 DROP POLICY IF EXISTS push_entregas_proprias ON public.push_entregas;
 CREATE POLICY push_entregas_proprias ON public.push_entregas
   FOR SELECT TO authenticated
-  USING (user_id = (select auth.uid()) AND (select public.eh_gestor()));
+  USING (user_id = (select auth.uid()) AND (select public.eh_membro()));
 CREATE INDEX IF NOT EXISTS idx_push_entregas_user_data ON public.push_entregas(user_id, criado_em DESC);
 
 -- 019: reserva e intervalo móvel para o teste coletivo.
@@ -987,6 +987,6 @@ GRANT EXECUTE ON FUNCTION public.reservar_teste_push_coletivo(uuid, integer) TO 
 -- Registra que este banco já nasce na versão mais recente.
 INSERT INTO controle_migracoes (versao, descricao)
 SELECT v, 'Incluída no schema.sql' FROM unnest(ARRAY[
-  '001','002','003','004','006','007','008','009','010','011','012','013','014','015','016','017','018','019'
+  '001','002','003','004','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020'
 ]) AS v
 ON CONFLICT (versao) DO NOTHING;

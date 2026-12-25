@@ -11,8 +11,9 @@ secrets da Edge Function.
 1. Gere um par VAPID com `npx web-push generate-vapid-keys` em um ambiente
    seguro. Guarde a chave privada fora do repositório e do GitHub.
 2. No Supabase, após revisão, aplique `migrations/018-web-push.sql` **depois**
-   da 017 e `migrations/019-push-coletivo.sql` depois da 018, em ambiente de
-   teste primeiro. Ambas são aditivas e não apagam inscrições existentes.
+   da 017, `migrations/019-push-coletivo.sql` depois da 018 e
+   `migrations/020-push-opt-in-equipe.sql` depois da 019, em ambiente de teste
+   primeiro. São aditivas e preservam as inscrições existentes.
    Não rode `schema.sql` em um banco existente.
 3. Configure os secrets da função `send-push` no Supabase:
 
@@ -37,10 +38,13 @@ secrets da Edge Function.
 
 ## Uso e comportamento
 
-No painel de gestor, abra **Notificações** em HTTPS. Ative o dispositivo e
-envie o teste. No iPhone, instale o site na Tela de Início e abra o app antes
-de ativar. O histórico mostra aceitação pelo serviço de Push, falha ou
-inscrição expirada. Aceitação HTTP não garante exibição no dispositivo.
+Gestores e operadores autenticados podem abrir **Notificações** em HTTPS,
+marcar o consentimento e ativar cada dispositivo que desejam incluir. Também
+podem desativar somente a própria inscrição. No iPhone, instale o site na Tela
+de Início e abra o app antes de ativar. Apenas gestores veem os botões de
+teste; o backend confere novamente o papel antes de qualquer disparo. Cada
+pessoa vê somente o próprio histórico. Aceitação HTTP não garante exibição no
+dispositivo.
 
 O backend valida o JWT e consulta o papel atual no banco. No teste individual,
 limita o envio ao `user_id` dono da inscrição e permite um teste por minuto por
@@ -51,15 +55,19 @@ são registradas como expiradas e a inscrição é removida; o histórico perman
 
 ### Teste coletivo
 
-**Público:** somente dispositivos que continuam inscritos e cujos donos ainda
-são gestores. A inscrição é criada após a permissão do navegador e um clique
-do próprio gestor em **Ativar**; **Desativar** remove o registro. Isso é o
-consentimento disponível no modelo atual. Operadores e pessoas sem perfil não
-podem ativar inscrições pela interface nem pela RLS da migration 018. Portanto,
-o teste coletivo **não alcança operadores ou toda a equipe**. Ampliar esse
-público exigiria uma decisão separada sobre autorização e consentimento.
+**Público:** dispositivos que continuam inscritos e cujos donos ainda têm
+perfil de gestor ou operador. A inscrição depende da caixa de consentimento,
+da permissão do navegador e de um clique em **Ativar neste dispositivo**.
+**Desativar** remove apenas a inscrição da própria conta. A migration 020
+amplia a RLS individual da 018 para operadores, sem dar acesso a inscrições
+alheias ou poder de disparo. Contas sem perfil, aparelhos sem inscrição e
+dispositivos sem suporte não entram na contagem. O número da prévia representa
+**inscrições elegíveis**, não todos os celulares dos usuários cadastrados.
+Em navegador compartilhado, uma inscrição associada a outra conta deve ser
+desativada por essa conta antes que a nova pessoa possa ativar a sua.
 
-A prévia mostra apenas o total, sem IDs, endpoints, chaves ou nomes. O gestor
+A prévia mostra o total e a divisão entre dispositivos de gestores e operadores,
+sem IDs, endpoints, chaves ou nomes. O gestor
 confirma a mensagem fixa antes do envio; o servidor confere novamente o total,
 o papel e a existência de cada inscrição. A mensagem não pode ser editada pelo
 navegador. A função usa páginas de 50 registros, limita o público a 100
@@ -71,12 +79,23 @@ cinco e registra aceitos, falhos e expirados. A prévia pode mudar antes da
 confirmação; nesse caso o envio é recusado e deve ser conferido de novo.
 
 Uma inscrição pode ser removida ou o papel pode mudar durante a execução. A
-função consulta ambos novamente antes de cada grupo e contabiliza os que
+função confere novamente o papel do emissor, os perfis dos inscritos e a
+existência das inscrições antes de cada grupo. Ela contabiliza os que
 deixaram de ser elegíveis como ignorados. Como qualquer envio externo, ainda
 há uma pequena janela de corrida entre a última consulta e a requisição. Uma
 falha de auditoria interrompe os grupos restantes e marca o disparo como
 parcial. **Aceitação pelo serviço de Push não garante que a notificação foi
 exibida no dispositivo.**
+
+### Validação em aparelhos reais, após revisão e implantação autorizada
+
+É preciso um projeto Supabase configurado, migrations 018 a 020 aplicadas em
+ordem, a função e o site implantados, VAPID público no site e VAPID privado
+somente no backend, HTTPS, contas com perfil e navegadores compatíveis. Cada
+pessoa deve entrar e ativar voluntariamente cada aparelho. Compare a prévia
+com os aparelhos inscritos; um gestor confirma um único teste coletivo.
+Confira o histórico de aceitação e confirme manualmente em cada aparelho se a
+notificação apareceu. A contagem de aceites do serviço não mede visualização.
 
 ## Verificação local
 

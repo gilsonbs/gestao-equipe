@@ -3,6 +3,7 @@ export const COLLECTIVE_BODY = 'Esta é uma mensagem de teste do Gestão de Equi
 export const MAX_RECIPIENTS = 100;
 export const PAGE_SIZE = 50;
 export const MAX_SCANNED = 500;
+export type EligibleRole = 'gestor' | 'operador';
 
 export type PushSubscriptionRow = {
   id: string;
@@ -14,37 +15,45 @@ export type PushSubscriptionRow = {
 
 export type Audience = {
   subscriptions: PushSubscriptionRow[];
+  managers: number;
+  operators: number;
   scanned: number;
   tooMany: boolean;
 };
 
 /** Keyset pagination avoids offset drift when subscriptions are removed. */
-export async function collectManagerSubscriptions(
+export async function collectEligibleSubscriptions(
   pageAfter: (id: string | null, size: number) => Promise<PushSubscriptionRow[]>,
-  managerIds: (userIds: string[]) => Promise<Set<string>>,
+  eligibleRoles: (userIds: string[]) => Promise<Map<string, EligibleRole>>,
 ): Promise<Audience> {
   const subscriptions: PushSubscriptionRow[] = [];
   let cursor: string | null = null;
   let scanned = 0;
+  let managers = 0;
+  let operators = 0;
   while (scanned < MAX_SCANNED) {
     const page = await pageAfter(cursor, PAGE_SIZE);
     if (page.length > PAGE_SIZE) throw new Error('Página de inscrições inválida.');
-    if (!page.length) return { subscriptions, scanned, tooMany: false };
+    if (!page.length) return { subscriptions, managers, operators, scanned, tooMany: false };
     if (cursor && page[0].id <= cursor) throw new Error('Paginação de inscrições inválida.');
     for (let i = 1; i < page.length; i++) {
       if (page[i].id <= page[i - 1].id) throw new Error('Ordem de inscrições inválida.');
     }
     cursor = page[page.length - 1].id;
     scanned += page.length;
-    const managers = await managerIds([...new Set(page.map(row => row.user_id))]);
+    const roles = await eligibleRoles([...new Set(page.map(row => row.user_id))]);
     for (const row of page) {
-      if (managers.has(row.user_id)) subscriptions.push(row);
-      if (subscriptions.length > MAX_RECIPIENTS) return { subscriptions: [], scanned, tooMany: true };
+      const role = roles.get(row.user_id);
+      if (role === 'gestor') { subscriptions.push(row); managers++; }
+      if (role === 'operador') { subscriptions.push(row); operators++; }
+      if (subscriptions.length > MAX_RECIPIENTS) {
+        return { subscriptions: [], managers: 0, operators: 0, scanned, tooMany: true };
+      }
     }
-    if (page.length < PAGE_SIZE) return { subscriptions, scanned, tooMany: false };
+    if (page.length < PAGE_SIZE) return { subscriptions, managers, operators, scanned, tooMany: false };
   }
   // A full final page could have a successor. Refuse instead of sending to a partial audience.
-  return { subscriptions: [], scanned, tooMany: true };
+  return { subscriptions: [], managers: 0, operators: 0, scanned, tooMany: true };
 }
 
 export function validExpectedCount(value: unknown): value is number {
@@ -66,7 +75,8 @@ export async function processCollective(
   audience: PushSubscriptionRow[],
   services: {
     getActive: (ids: string[]) => Promise<PushSubscriptionRow[]>;
-    managerIds: (userIds: string[]) => Promise<Set<string>>;
+    eligibleRoles: (userIds: string[]) => Promise<Map<string, EligibleRole>>;
+    senderAuthorized: () => Promise<boolean>;
     send: (row: PushSubscriptionRow) => Promise<number | null>;
     audit: (row: PushSubscriptionRow, state: State, status: number | null) => Promise<boolean>;
     removeExpired: (row: PushSubscriptionRow) => Promise<boolean>;
@@ -76,12 +86,13 @@ export async function processCollective(
   for (let i = 0; i < audience.length; i += 5) {
     const ids = audience.slice(i, i + 5).map(row => row.id);
     let active: PushSubscriptionRow[];
-    let managers: Set<string>;
+    let roles: Map<string, EligibleRole>;
     try {
+      if (!await services.senderAuthorized()) { summary.incomplete = true; break; }
       active = await services.getActive(ids);
-      managers = await services.managerIds([...new Set(active.map(row => row.user_id))]);
+      roles = await services.eligibleRoles([...new Set(active.map(row => row.user_id))]);
     } catch { summary.incomplete = true; break; }
-    const recipients = active.filter(row => ids.includes(row.id) && managers.has(row.user_id));
+    const recipients = active.filter(row => ids.includes(row.id) && roles.has(row.user_id));
     summary.skipped += ids.length - recipients.length;
     const results = await Promise.all(recipients.map(async row => {
       let status: number | null = null;
