@@ -368,6 +368,7 @@ CREATE TABLE IF NOT EXISTS public.perfis (
   nome text,
   funcionario_id uuid UNIQUE REFERENCES public.funcionarios(id) ON DELETE SET NULL,
   telefone_login text UNIQUE CHECK (telefone_login IS NULL OR telefone_login ~ '^\+55[1-9][0-9]9[0-9]{8}$'),
+  codigo_login text UNIQUE CHECK (codigo_login IS NULL OR codigo_login ~ '^[0-9]{4,12}$'),
   push_habilitado boolean NOT NULL DEFAULT false,
   created_at timestamptz DEFAULT now()
 );
@@ -1011,6 +1012,6 @@ GRANT EXECUTE ON FUNCTION public.reservar_teste_push_coletivo(uuid, integer) TO 
 -- Registra que este banco já nasce na versão mais recente.
 INSERT INTO controle_migracoes (versao, descricao)
 SELECT v, 'Incluída no schema.sql' FROM unnest(ARRAY[
-  '001','002','003','004','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021'
+  '001','002','003','004','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'
 ]) AS v
 ON CONFLICT (versao) DO NOTHING;

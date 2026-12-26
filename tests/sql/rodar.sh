@@ -36,7 +36,7 @@ run_file() {
 
 run_file 'stub Supabase' tests/sql/00-supabase-stub.sql
 run_file 'schema.sql' "${SCHEMA_FILE:-schema.sql}"
-for version in 015 016 017 018 019 020 021; do
+for version in 015 016 017 018 019 020 021 022; do
   case "$version" in
     015) file=migrations/015-perfis-e-views-publicas.sql ;;
     016) file=migrations/016-fecha-leitura-publica.sql ;;
@@ -45,6 +45,7 @@ for version in 015 016 017 018 019 020 021; do
     019) file=migrations/019-push-coletivo.sql ;;
     020) file=migrations/020-push-opt-in-equipe.sql ;;
     021) file=migrations/021-acesso-push-por-celular.sql ;;
+    022) file=migrations/022-acesso-push-por-codigo.sql ;;
   esac
   if [ "$version" = 021 ] && [ -n "${PRE_021_FILE:-}" ]; then
     run_file 'dados anteriores à 021' "$PRE_021_FILE"
@@ -52,6 +53,12 @@ for version in 015 016 017 018 019 020 021; do
   run_file "migration $version reaplicada" "$file"
   if [ "$version" = 021 ] && [ -n "${POST_021_FILE:-}" ]; then
     run_file 'preservação após a 021' "$POST_021_FILE"
+  fi
+  if [ "$version" = 021 ] && [ -n "${PRE_022_FILE:-}" ]; then
+    run_file 'dados anteriores à 022' "$PRE_022_FILE"
+  fi
+  if [ "$version" = 022 ] && [ -n "${POST_022_FILE:-}" ]; then
+    run_file 'preservação após a 022' "$POST_022_FILE"
   fi
 done
 run_file 'testes de RLS' tests/sql/90-rls.sql

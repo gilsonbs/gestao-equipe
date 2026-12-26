@@ -17,8 +17,8 @@ import Head from '../../components/Head.astro';
 
     <form id="login-form">
       <div class="form-group">
-        <label class="form-label" for="identificador">E-mail do gestor ou celular do funcionário</label>
-        <input class="form-control" type="text" id="identificador" required autocomplete="username" placeholder="seu@email.com ou (11) 99999-9999" />
+        <label class="form-label" for="identificador">E-mail do gestor ou código do funcionário</label>
+        <input class="form-control" type="text" id="identificador" required autocomplete="username" placeholder="seu@email.com ou código de acesso" />
       </div>
       <div class="form-group">
         <label class="form-label" for="password">Senha</label>
@@ -33,6 +33,7 @@ import Head from '../../components/Head.astro';
 
 <script>
   import { supabase } from '../../lib/supabase';
+  import { recipientEmail } from '../../../supabase/functions/manage-push-recipients/validation';
   import { normalizeBrazilMobile } from '../../lib/phone-auth';
 
   const BASE = import.meta.env.BASE_URL;
@@ -73,7 +74,7 @@ import Head from '../../components/Head.astro';
     if (error.status === 429 || msg.includes('rate limit')) {
       return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
     }
-    return 'Celular, e-mail ou senha incorretos.';
+    return 'Código, e-mail ou senha incorretos.';
   }
 
   form.addEventListener('submit', async (e) => {
@@ -84,17 +85,19 @@ import Head from '../../components/Head.astro';
 
     const identifier = (document.getElementById('identificador') as HTMLInputElement).value.trim();
     const password = (document.getElementById('password') as HTMLInputElement).value;
-    const credentials = identifier.includes('@')
-      ? { email: identifier, password }
-      : { phone: normalizeBrazilMobile(identifier) ?? '', password };
-    if (!('email' in credentials) && !credentials.phone) {
-      errorMsg.textContent = 'Informe um celular brasileiro com DDD.';
+    const email = identifier.includes('@') ? identifier : recipientEmail(identifier);
+    // Preserva o acesso de eventuais contas antigas por telefone, sem criar novas.
+    const phone = email ? null : normalizeBrazilMobile(identifier);
+    if (!email && !phone) {
+      errorMsg.textContent = 'Informe seu e-mail ou código de 4 a 12 dígitos.';
       errorMsg.style.display = 'block';
       btnSubmit.disabled = false;
       btnSubmit.textContent = 'Entrar';
       return;
     }
-    const { error } = await supabase.auth.signInWithPassword(credentials);
+    const { error } = await supabase.auth.signInWithPassword(email
+      ? { email, password }
+      : { phone: phone!, password });
 
     if (error) {
       errorMsg.textContent = mensagemErro(error);

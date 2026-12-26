@@ -5,10 +5,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   <section class="card" style="margin-bottom:var(--sp-4)">
     <div class="card-body">
       <h2>Criar acesso para funcionário</h2>
-      <p>Use o celular real da pessoa. Ela entrará com celular e senha, mas só terá acesso ao dashboard e às próprias notificações. A permissão do navegador deve ser ativada por ela no aparelho.</p>
+      <p>Crie um código numérico para a pessoa entrar com senha. A conta só abre o dashboard e as próprias notificações. Ela precisa ativar a permissão em cada aparelho.</p>
       <form id="create-recipient">
         <div class="form-group"><label class="form-label" for="employee">Funcionário ativo</label><select class="form-control" id="employee" required></select><p class="form-hint" id="employee-status" role="status"></p></div>
-        <div class="form-group"><label class="form-label" for="phone">Celular com DDD</label><input class="form-control" id="phone" type="tel" autocomplete="off" inputmode="tel" placeholder="(11) 99999-9999" required /></div>
+        <div class="form-group"><label class="form-label" for="code">Código de acesso, 4 a 12 dígitos</label><input class="form-control" id="code" type="text" autocomplete="off" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" placeholder="Ex.: 1042" required /></div>
         <div class="form-group"><label class="form-label" for="password">Senha inicial, pelo menos 12 caracteres</label><input class="form-control" id="password" type="password" autocomplete="new-password" minlength="12" required /></div>
         <p><label><input id="initial-enabled" type="checkbox" /> Liberar este funcionário para receber testes após ele ativar o celular.</label></p>
         <button class="btn btn-primary" type="submit">Criar conta</button>
@@ -38,11 +38,11 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
 <script>
   import { supabase } from '../../lib/supabase';
-  import { normalizeBrazilMobile } from '../../lib/phone-auth';
+  import { validRecipientCode } from '../../../supabase/functions/manage-push-recipients/validation';
 
   type Employee = { id: string; nome: string; ativo: boolean };
   type Recipient = { user_id: string; nome: string | null; papel: string; funcionario_id: string | null;
-    telefone_login: string | null; push_habilitado: boolean };
+    telefone_login: string | null; codigo_login: string | null; push_habilitado: boolean };
   const employeeSelect = document.getElementById('employee') as HTMLSelectElement;
   const employeeStatus = document.getElementById('employee-status')!;
   const createButton = document.querySelector<HTMLButtonElement>('#create-recipient button[type="submit"]')!;
@@ -68,7 +68,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   async function refresh() {
     const [employeesResult, profilesResult] = await Promise.all([
       supabase.from('funcionarios').select('id,nome,ativo').order('nome'),
-      supabase.from('perfis').select('user_id,nome,papel,funcionario_id,telefone_login,push_habilitado')
+      supabase.from('perfis').select('user_id,nome,papel,funcionario_id,telefone_login,codigo_login,push_habilitado')
         .eq('papel', 'assinante').order('nome'),
     ]);
     if (employeesResult.error) throw new Error('Não foi possível consultar funcionários.');
@@ -81,7 +81,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       createButton.disabled = true;
       resetSelect.replaceChildren();
       recipientsEl.textContent = profilesResult.error.code === '42703'
-        ? 'A migration 021 ainda não está aplicada. As contas de destinatários não podem ser gerenciadas.'
+        ? 'A migration 022 ainda não está aplicada. As contas de destinatários não podem ser gerenciadas.'
         : 'Não foi possível consultar as contas de destinatários. A criação de contas está indisponível.';
       return;
     }
@@ -98,12 +98,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     recipientsEl.replaceChildren();
     if (!profiles.length) recipientsEl.textContent = 'Nenhuma conta de destinatário criada.';
     for (const profile of profiles) {
-      resetSelect.add(new Option(`${profile.nome ?? 'Funcionário'} (${profile.telefone_login ?? 'sem celular'})`, profile.user_id));
+      const identifier = profile.codigo_login ?? profile.telefone_login ?? 'sem identificador';
+      resetSelect.add(new Option(`${profile.nome ?? 'Funcionário'} (${identifier})`, profile.user_id));
       const line = document.createElement('div');
       line.style.cssText = 'display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;flex-wrap:wrap;padding:var(--sp-2) 0';
       const label = document.createElement('span');
       const active = employeeById.get(profile.funcionario_id ?? '')?.ativo === true;
-      label.textContent = `${profile.nome ?? 'Funcionário'} · ${profile.telefone_login ?? 'sem celular'} · ${!active ? 'funcionário inativo' : profile.push_habilitado ? 'liberado' : 'bloqueado'}`;
+      label.textContent = `${profile.nome ?? 'Funcionário'} · ${identifier} · ${!active ? 'funcionário inativo' : profile.push_habilitado ? 'liberado' : 'bloqueado'}`;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn btn-ghost btn-sm';
@@ -126,17 +127,17 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   document.getElementById('create-recipient')!.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy) return;
-    const phone = normalizeBrazilMobile((document.getElementById('phone') as HTMLInputElement).value);
-    if (!phone) { createStatus.textContent = 'Informe um celular brasileiro com DDD.'; return; }
+    const code = (document.getElementById('code') as HTMLInputElement).value.trim();
+    if (!validRecipientCode(code)) { createStatus.textContent = 'Use um código com 4 a 12 dígitos.'; return; }
     const password = (document.getElementById('password') as HTMLInputElement).value;
     if (password.length < 12) { createStatus.textContent = 'Use uma senha com pelo menos 12 caracteres.'; return; }
     busy = true;
     createStatus.textContent = 'Criando conta…';
     try {
-      await invoke({ action: 'create', funcionarioId: employeeSelect.value, phone, password,
+      await invoke({ action: 'create', funcionarioId: employeeSelect.value, code, password,
         enabled: (document.getElementById('initial-enabled') as HTMLInputElement).checked });
       (document.getElementById('password') as HTMLInputElement).value = '';
-      createStatus.textContent = 'Conta criada. Entregue o celular e a senha à pessoa por um canal privado.';
+      createStatus.textContent = 'Conta criada. Entregue o código e a senha à pessoa por um canal privado.';
       await refresh();
     } catch (error) { createStatus.textContent = error instanceof Error ? error.message : 'Falha ao criar conta.'; }
     finally { busy = false; }

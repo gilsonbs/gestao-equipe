@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { strongPassword, validBrazilMobile, validUuid } from './validation.ts';
+import { recipientEmail, strongPassword, validUuid } from './validation.ts';
 
 const allowedOrigin = Deno.env.get('PUSH_ALLOWED_ORIGIN');
 const cors = {
@@ -44,7 +44,8 @@ Deno.serve(async req => {
   } catch { return reply(400, { error: 'Pedido inválido.' }); }
 
   if (body.action === 'create') {
-    if (!validUuid(body.funcionarioId) || !validBrazilMobile(body.phone) || !strongPassword(body.password) ||
+    const email = recipientEmail(body.code);
+    if (!validUuid(body.funcionarioId) || !email || !strongPassword(body.password) ||
       typeof body.enabled !== 'boolean') return reply(400, { error: 'Dados da conta inválidos.' });
     const { data: employee, error: employeeError } = await admin.from('funcionarios')
       .select('id,nome,ativo').eq('id', body.funcionarioId).maybeSingle();
@@ -56,11 +57,11 @@ Deno.serve(async req => {
     if (linked?.length) return reply(409, { error: 'Este funcionário já possui uma conta.' });
 
     const { data: created, error: createError } = await admin.auth.admin.createUser({
-      phone: body.phone, password: body.password, phone_confirm: true,
+      email, password: body.password, email_confirm: true,
     });
-    if (createError || !created.user) return reply(409, { error: 'Não foi possível criar a conta. Confira o celular e a configuração de autenticação por telefone.' });
+    if (createError || !created.user) return reply(409, { error: 'Não foi possível criar a conta. Confira se o código já está em uso ou se o Supabase aceita o identificador interno.' });
     const { data: linkedProfile, error: linkError } = await admin.from('perfis').update({
-      papel: 'assinante', funcionario_id: employee.id, telefone_login: body.phone,
+      papel: 'assinante', funcionario_id: employee.id, codigo_login: body.code,
       nome: employee.nome, push_habilitado: body.enabled,
     }).eq('user_id', created.user.id).eq('papel', 'assinante').select('user_id').maybeSingle();
     if (linkError || !linkedProfile) {

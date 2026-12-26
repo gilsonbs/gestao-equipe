@@ -119,10 +119,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
           <div class="form-group" style="margin-top:var(--sp-4)">
             <h3>Acesso ao dashboard e às notificações</h3>
-            <p class="form-hint">Opcional. Ao salvar, crie uma conta restrita para este funcionário com o celular real e uma senha inicial. O celular não substitui o campo livre de contato.</p>
+            <p class="form-hint">Opcional. Ao salvar, crie uma conta restrita com um código numérico e uma senha inicial. O campo Contato não cria acesso.</p>
             <div id="access-create">
               <div class="grid-2">
-                <div class="form-group"><label class="form-label" for="access-phone">Celular de login com DDD</label><input class="form-control" id="access-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(11) 99999-9999" /></div>
+                <div class="form-group"><label class="form-label" for="access-code">Código de acesso, 4 a 12 dígitos</label><input class="form-control" id="access-code" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,12}" maxlength="12" placeholder="Ex.: 1042" /></div>
                 <div class="form-group"><label class="form-label" for="access-password">Senha inicial, mínimo 12 caracteres</label><input class="form-control" id="access-password" type="password" autocomplete="new-password" minlength="12" /></div>
               </div>
               <label><input id="access-enabled" type="checkbox" /> Liberar recebimento após a pessoa ativar o celular.</label>
@@ -187,19 +187,19 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   import { registrarAcoes } from '../../lib/acoes';
   import { textoErro, toast } from '../../lib/ui';
   import { supabase, type Funcionario } from '../../lib/supabase';
-  import { normalizeBrazilMobile } from '../../lib/phone-auth';
+  import { validRecipientCode } from '../../../supabase/functions/manage-push-recipients/validation';
   import { DIAS_SEMANA_CURTO } from '../../lib/shifthub';
 
   let allFuncs: Funcionario[] = [];
   let editingId: string | null = null;
-  let linkedRecipient: { user_id: string; telefone_login: string | null; push_habilitado: boolean } | null = null;
+  let linkedRecipient: { user_id: string; telefone_login: string | null; codigo_login: string | null; push_habilitado: boolean } | null = null;
 
   function renderAccess() {
     document.getElementById('access-create')!.hidden = !!linkedRecipient;
     document.getElementById('access-existing')!.hidden = !linkedRecipient;
     if (linkedRecipient) {
       document.getElementById('access-info')!.textContent =
-        `Celular de login: ${linkedRecipient.telefone_login ?? 'não informado'}. Recebimento ${linkedRecipient.push_habilitado ? 'liberado' : 'bloqueado'}.`;
+        `Identificador: ${linkedRecipient.codigo_login ?? linkedRecipient.telefone_login ?? 'não informado'}. Recebimento ${linkedRecipient.push_habilitado ? 'liberado' : 'bloqueado'}.`;
       document.getElementById('access-toggle')!.textContent = linkedRecipient.push_habilitado
         ? 'Bloquear recebimento' : 'Liberar recebimento';
     }
@@ -314,7 +314,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   const openEdit = async (id: string) => {
     const [{ data }, { data: account, error: accountError }] = await Promise.all([
       supabase.from('funcionarios').select('*').eq('id', id).single(),
-      supabase.from('perfis').select('user_id,telefone_login,push_habilitado')
+      supabase.from('perfis').select('user_id,telefone_login,codigo_login,push_habilitado')
         .eq('funcionario_id', id).eq('papel', 'assinante').maybeSingle(),
     ]);
     if (!data) return;
@@ -376,15 +376,15 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .map(cb => parseInt(cb.value));
     const ativo = (document.getElementById('ativo') as HTMLSelectElement).value === 'true';
     const errorDiv = document.getElementById('form-error')!;
-    const phoneInput = document.getElementById('access-phone') as HTMLInputElement;
+    const codeInput = document.getElementById('access-code') as HTMLInputElement;
     const passwordInput = document.getElementById('access-password') as HTMLInputElement;
     const accessEnabled = (document.getElementById('access-enabled') as HTMLInputElement).checked;
-    const wantsAccess = !linkedRecipient && !!(phoneInput.value.trim() || passwordInput.value || accessEnabled);
-    const phone = wantsAccess ? normalizeBrazilMobile(phoneInput.value) : null;
+    const wantsAccess = !linkedRecipient && !!(codeInput.value.trim() || passwordInput.value || accessEnabled);
+    const code = codeInput.value.trim();
 
     if (!nome) { errorDiv.textContent = 'Nome é obrigatório.'; errorDiv.style.display = 'block'; return; }
-    if (wantsAccess && (!phone || passwordInput.value.length < 12 || !ativo)) {
-      errorDiv.textContent = 'Para criar o acesso, informe celular brasileiro com DDD, senha de pelo menos 12 caracteres e funcionário ativo.';
+    if (wantsAccess && (!validRecipientCode(code) || passwordInput.value.length < 12 || !ativo)) {
+      errorDiv.textContent = 'Para criar o acesso, informe código de 4 a 12 dígitos, senha de pelo menos 12 caracteres e funcionário ativo.';
       errorDiv.style.display = 'block';
       return;
     }
@@ -429,22 +429,22 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       errorDiv.style.display = 'block';
       return;
     }
-    if (wantsAccess && phone) {
+    if (wantsAccess && validRecipientCode(code)) {
       editingId = saved.id;
       try {
-        await manageAccess({ action: 'create', funcionarioId: saved.id, phone,
+        await manageAccess({ action: 'create', funcionarioId: saved.id, code,
           password: passwordInput.value,
           enabled: accessEnabled });
         passwordInput.value = '';
       } catch (accessError) {
         const { data: confirmed } = await supabase.from('perfis')
-          .select('user_id,telefone_login,push_habilitado')
+          .select('user_id,telefone_login,codigo_login,push_habilitado')
           .eq('funcionario_id', saved.id).eq('papel', 'assinante').maybeSingle();
         if (confirmed) {
           linkedRecipient = confirmed;
           passwordInput.value = '';
           renderAccess();
-          errorDiv.textContent = 'Colaborador salvo. A conta aparece vinculada, mas a resposta da criação falhou. Confira o celular antes de entregar a senha.';
+          errorDiv.textContent = 'Colaborador salvo. A conta aparece vinculada, mas a resposta da criação falhou. Confira o código antes de entregar a senha.';
         } else {
           errorDiv.textContent = 'Colaborador salvo, mas o acesso não foi confirmado: ' +
             (accessError instanceof Error ? accessError.message : 'erro desconhecido.');

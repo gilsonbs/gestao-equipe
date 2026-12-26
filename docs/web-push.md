@@ -13,7 +13,8 @@ secrets da Edge Function.
 2. No Supabase, após revisão, aplique `migrations/018-web-push.sql` **depois**
    da 017, `migrations/019-push-coletivo.sql` depois da 018 e
    `migrations/020-push-opt-in-equipe.sql` depois da 019 e
-   `migrations/021-acesso-push-por-celular.sql` depois da 020, em ambiente de teste
+   `migrations/021-acesso-push-por-celular.sql` depois da 020 e
+   `migrations/022-acesso-push-por-codigo.sql` depois da 021, em ambiente de teste
    primeiro. São aditivas e preservam as inscrições existentes.
    Não rode `schema.sql` em um banco existente.
 3. Configure os secrets da função `send-push` no Supabase:
@@ -37,7 +38,7 @@ secrets da Edge Function.
    A verificação JWT deve permanecer ativada nas duas funções.
    Implante o site separadamente após configurar a variável pública.
 
-### Contas de destinatários por celular
+### Contas de destinatários por código
 
 A migration 021 cria o papel `assinante` para novas contas. Esse papel não é
 `operador`: não libera vendas, entregas, folgas nem a leitura das tabelas
@@ -45,27 +46,37 @@ internas. Gestores e operadores existentes mantêm seus papéis e a capacidade
 de ativar a própria inscrição. Novas contas que devam ser de operador precisam
 ser promovidas explicitamente por um gestor.
 
-Ative a autenticação por telefone no Supabase Auth antes de cadastrar pessoas.
+O Supabase Auth não oferece login nativo por nome de usuário. Para permitir
+um código sem provedor de SMS, o gestor cria um código numérico único de 4 a
+12 dígitos. O aplicativo o transforma de forma determinística em um endereço
+interno no domínio reservado `.invalid` e usa o Auth por e-mail e senha, que
+já está ativo. Não existe caixa postal nesse domínio; fluxos de confirmação,
+recuperação e avisos por e-mail não funcionam para essas contas. Deixe o
+cadastro público desativado. A criação administrativa
+marca o endereço interno como confirmado. Antes de cadastrar pessoas reais,
+valide em uma conta de teste que o Supabase hospedado aceita esse formato e
+permite o login. Se ele recusar, pare e revise o método; não use um domínio
+de outra pessoa nem dados falsos de Twilio.
+
 No painel de gestor, abra **Funcionários**, cadastre ou edite a pessoa e preencha
-**Celular de login** e **Senha inicial** na seção de notificações antes de salvar.
+**Código de acesso** e **Senha inicial** na seção de notificações antes de salvar.
 O campo livre **Contato** continua separado e não cria acesso. Também é possível
 criar a conta em **Acessos Push** depois que o funcionário já existe. O formulário
 chama `manage-push-recipients`, que confere o JWT e
 o papel de gestor antes de usar a API administrativa de Auth no backend. A
-função confirma o telefone administrativamente; não há confirmação por SMS
-nesse fluxo. Confira no projeto se a criação e o login por telefone estão
-habilitados antes de usar com pessoas reais. A senha não é salva nas tabelas
-do aplicativo e não deve ser enviada por canais públicos.
+senha não é salva nas tabelas do aplicativo e deve ser entregue por canal privado.
+O código não substitui a senha, que exige pelo menos 12 caracteres. A migration
+022 é aditiva: preserva `telefone_login`, as contas anteriores e as inscrições.
 
-A pessoa entra no site com celular e senha, vê o dashboard público e a página
+A pessoa entra no site com código e senha, vê o dashboard público e a página
 **Notificações**. Ela precisa consentir, autorizar o navegador e ativar cada
 aparelho. O gestor pode liberar ou bloquear o recebimento por conta em
 **Funcionários** ou **Acessos Push**. O bloqueio impede novas inscrições e exclui dispositivos
 existentes da prévia e do envio, mas permite que a pessoa remova sua inscrição
-local. O gestor também pode redefinir a senha; como não há e-mail, a
-recuperação depende dele. Celulares são dados pessoais e ficam restritos à
-conta e ao gestor. Números telefônicos podem ser transferidos a outra pessoa;
-revise o vínculo quando um funcionário sair ou trocar de número.
+local. O gestor também pode redefinir a senha; sem caixa postal, a
+recuperação depende dele. Revise o vínculo e bloqueie o recebimento quando
+um funcionário sair. Uma conta antiga por telefone continua preservada.
+Para ela entrar pelo login anterior, informe o número no formato `+55` com DDD.
 
 ## Uso e comportamento
 
@@ -121,7 +132,7 @@ exibida no dispositivo.**
 
 ### Validação em aparelhos reais, após revisão e implantação autorizada
 
-É preciso um projeto Supabase configurado, migrations 018 a 021 aplicadas em
+É preciso um projeto Supabase configurado, migrations 018 a 022 aplicadas em
 ordem, a função e o site implantados, VAPID público no site e VAPID privado
 somente no backend, HTTPS, contas com perfil e navegadores compatíveis. Cada
 pessoa deve entrar e ativar voluntariamente cada aparelho. Compare a prévia

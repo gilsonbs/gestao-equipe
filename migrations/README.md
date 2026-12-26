@@ -27,6 +27,7 @@ sem nenhum trecho selecionado.
 | 019 | `019-push-coletivo.sql` | Reserva atômica e limite de teste coletivo |
 | 020 | `020-push-opt-in-equipe.sql` | Opt-in individual de gestores e operadores, sem acesso cruzado |
 | 021 | `021-acesso-push-por-celular.sql` | Contas restritas por celular, vinculadas a funcionários, com liberação de recebimento |
+| 022 | `022-acesso-push-por-codigo.sql` | Código numérico de acesso para contas restritas, sem depender de Phone Auth |
 
 ## Em que versão está o meu banco?
 
@@ -47,7 +48,7 @@ ele já corresponde a todas as migrations acima aplicadas.
 
 ## Testes
 
-O CI instala o `schema.sql` num Postgres, reaplica 015, 016, 017, 018, 019, 020 e 021 (elas precisam
+O CI instala o `schema.sql` num Postgres, reaplica 015, 016, 017, 018, 019, 020, 021 e 022 (elas precisam
 poder rodar duas vezes sem erro) e executa `tests/sql/90-rls.sql`, que
 confere o que anônimo, operador e gestor podem ler e escrever. Para rodar
 localmente:
@@ -60,10 +61,12 @@ O script recusa um banco remoto ou uma base de teste que já exista. A checagem
 de atualização 020 → 021 usa o schema anterior e os arquivos
 `tests/sql/80-pre-021.sql` e `tests/sql/81-post-021.sql` em um PostgreSQL
 descartável; ela confirma que papéis e inscrições existentes são preservados.
+A checagem 021 → 022 usa `tests/sql/82-pre-022.sql` e
+`tests/sql/83-post-022.sql` para conferir a preservação de contas por celular.
 
 ## Regras para novas migrations
 
-1. Número seguinte ao último (021…), nunca reaproveitar.
+1. Número seguinte ao último (022…), nunca reaproveitar.
 2. Envolver em `BEGIN; … COMMIT;` e usar `IF NOT EXISTS` / `DROP … IF EXISTS`
    para que reaplicar não quebre nada.
 3. Terminar com `INSERT INTO public.controle_migracoes …`.

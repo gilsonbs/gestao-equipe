@@ -227,6 +227,11 @@ RESET ROLE;
 -- ---------- Conta restrita 021 ----------
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d4', false);
+UPDATE public.perfis SET codigo_login = '1234'
+  WHERE user_id = '00000000-0000-0000-0000-0000000000d4';
+SELECT pg_temp.ok((SELECT codigo_login FROM public.perfis
+  WHERE user_id = '00000000-0000-0000-0000-0000000000d4') IS NULL,
+  'assinante não altera o próprio código de acesso');
 SELECT pg_temp.ok((SELECT count(*) FROM public.funcionarios) = 0,
   'assinante não lê dados internos dos funcionários');
 SELECT pg_temp.ok((SELECT count(*) FROM public.publico_funcionarios) >= 2,
