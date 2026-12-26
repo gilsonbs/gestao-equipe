@@ -117,6 +117,23 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
             <input class="form-control" id="observacoes_restricao" placeholder="Ex: Estuda à noite às terças e quintas; folga fixa domingo sim/não..." />
           </div>
 
+          <div class="form-group" style="margin-top:var(--sp-4)">
+            <h3>Acesso ao dashboard e às notificações</h3>
+            <p class="form-hint">Opcional. Ao salvar, crie uma conta restrita com um código numérico e uma senha inicial. O campo Contato não cria acesso.</p>
+            <div id="access-create">
+              <div class="grid-2">
+                <div class="form-group"><label class="form-label" for="access-code">Código de acesso, 4 a 12 dígitos</label><input class="form-control" id="access-code" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,12}" maxlength="12" placeholder="Ex.: 1042" /></div>
+                <div class="form-group"><label class="form-label" for="access-password">Senha inicial, mínimo 12 caracteres</label><input class="form-control" id="access-password" type="password" autocomplete="new-password" minlength="12" /></div>
+              </div>
+              <label><input id="access-enabled" type="checkbox" /> Liberar recebimento após a pessoa ativar o celular.</label>
+            </div>
+            <div id="access-existing" hidden>
+              <p id="access-info"></p>
+              <button class="btn btn-ghost btn-sm" id="access-toggle" type="button"></button>
+              <p class="form-hint">Para redefinir a senha, use Acessos Push no menu do gestor.</p>
+            </div>
+          </div>
+
           <div id="form-error" class="alert alert-danger" style="display:none;margin-top:var(--sp-3);margin-bottom:0"></div>
         </form>
       </div>
@@ -170,10 +187,36 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   import { registrarAcoes } from '../../lib/acoes';
   import { textoErro, toast } from '../../lib/ui';
   import { supabase, type Funcionario } from '../../lib/supabase';
+  import { validRecipientCode } from '../../../supabase/functions/manage-push-recipients/validation';
   import { DIAS_SEMANA_CURTO } from '../../lib/shifthub';
 
   let allFuncs: Funcionario[] = [];
   let editingId: string | null = null;
+  let linkedRecipient: { user_id: string; telefone_login: string | null; codigo_login: string | null; push_habilitado: boolean } | null = null;
+
+  function renderAccess() {
+    document.getElementById('access-create')!.hidden = !!linkedRecipient;
+    document.getElementById('access-existing')!.hidden = !linkedRecipient;
+    if (linkedRecipient) {
+      document.getElementById('access-info')!.textContent =
+        `Identificador: ${linkedRecipient.codigo_login ?? linkedRecipient.telefone_login ?? 'não informado'}. Recebimento ${linkedRecipient.push_habilitado ? 'liberado' : 'bloqueado'}.`;
+      document.getElementById('access-toggle')!.textContent = linkedRecipient.push_habilitado
+        ? 'Bloquear recebimento' : 'Liberar recebimento';
+    }
+  }
+
+  async function manageAccess(body: object): Promise<void> {
+    const { data, error } = await supabase.functions.invoke('manage-push-recipients', { body });
+    if (error) {
+      let message = 'Não foi possível administrar a conta.';
+      if (error.context instanceof Response) {
+        const response = await error.context.clone().json().catch(() => null);
+        if (typeof response?.error === 'string') message = response.error.slice(0, 240);
+      }
+      throw new Error(message);
+    }
+    if (data?.error) throw new Error(String(data.error));
+  }
 
 
   async function load() {
@@ -254,6 +297,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     document.querySelectorAll<HTMLInputElement>('.indisp-cb').forEach(cb => { cb.checked = false; });
     document.getElementById('form-error')!.style.display = 'none';
     editingId = null;
+    linkedRecipient = null;
+    renderAccess();
   }
 
   document.getElementById('btn-novo')?.addEventListener('click', () => {
@@ -267,9 +312,17 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   document.getElementById('filtro-cargo')?.addEventListener('change', renderTable);
 
   const openEdit = async (id: string) => {
-    const { data } = await supabase.from('funcionarios').select('*').eq('id', id).single();
+    const [{ data }, { data: account, error: accountError }] = await Promise.all([
+      supabase.from('funcionarios').select('*').eq('id', id).single(),
+      supabase.from('perfis').select('user_id,telefone_login,codigo_login,push_habilitado')
+        .eq('funcionario_id', id).eq('papel', 'assinante').maybeSingle(),
+    ]);
     if (!data) return;
+    if (accountError) { toast('Não foi possível conferir o acesso de notificações.', 'erro'); return; }
+    closeModal();
     editingId = id;
+    linkedRecipient = account;
+    renderAccess();
     document.getElementById('modal-title')!.textContent = 'Editar Colaborador';
     (document.getElementById('nome') as HTMLInputElement).value = data.nome ?? '';
     (document.getElementById('contato') as HTMLInputElement).value = data.contato ?? '';
@@ -287,6 +340,23 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     openModal();
   };
 
+  document.getElementById('access-toggle')?.addEventListener('click', async () => {
+    if (!linkedRecipient) return;
+    const button = document.getElementById('access-toggle') as HTMLButtonElement;
+    const errorDiv = document.getElementById('form-error')!;
+    button.disabled = true;
+    try {
+      await manageAccess({ action: 'set-enabled', userId: linkedRecipient.user_id,
+        enabled: !linkedRecipient.push_habilitado });
+      linkedRecipient.push_habilitado = !linkedRecipient.push_habilitado;
+      renderAccess();
+      errorDiv.style.display = 'none';
+    } catch (error) {
+      errorDiv.textContent = error instanceof Error ? error.message : 'Falha ao atualizar o recebimento.';
+      errorDiv.style.display = 'block';
+    } finally { button.disabled = false; }
+  });
+
   const deleteFunc = async (id: string) => {
     if (!confirm('Excluir este colaborador? Escalas, metas, vendas e folgas vinculadas também serão removidas.')) return;
     const { error } = await supabase.from('funcionarios').delete().eq('id', id);
@@ -294,7 +364,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     load();
   };
 
-  document.getElementById('btn-save')?.addEventListener('click', async () => {
+  async function saveEmployee() {
     const nome = (document.getElementById('nome') as HTMLInputElement).value.trim();
     const contato = (document.getElementById('contato') as HTMLInputElement).value.trim() || null;
     const cargo = (document.getElementById('cargo') as HTMLInputElement).value.trim() || null;
@@ -306,8 +376,18 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       .map(cb => parseInt(cb.value));
     const ativo = (document.getElementById('ativo') as HTMLSelectElement).value === 'true';
     const errorDiv = document.getElementById('form-error')!;
+    const codeInput = document.getElementById('access-code') as HTMLInputElement;
+    const passwordInput = document.getElementById('access-password') as HTMLInputElement;
+    const accessEnabled = (document.getElementById('access-enabled') as HTMLInputElement).checked;
+    const wantsAccess = !linkedRecipient && !!(codeInput.value.trim() || passwordInput.value || accessEnabled);
+    const code = codeInput.value.trim();
 
     if (!nome) { errorDiv.textContent = 'Nome é obrigatório.'; errorDiv.style.display = 'block'; return; }
+    if (wantsAccess && (!validRecipientCode(code) || passwordInput.value.length < 12 || !ativo)) {
+      errorDiv.textContent = 'Para criar o acesso, informe código de 4 a 12 dígitos, senha de pelo menos 12 caracteres e funcionário ativo.';
+      errorDiv.style.display = 'block';
+      return;
+    }
     errorDiv.style.display = 'none';
 
     const payloadFull = {
@@ -322,17 +402,18 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       ativo,
     };
 
-    let { error } = editingId
-      ? await supabase.from('funcionarios').update(payloadFull).eq('id', editingId)
-      : await supabase.from('funcionarios').insert(payloadFull);
+    let { data: saved, error } = editingId
+      ? await supabase.from('funcionarios').update(payloadFull).eq('id', editingId).select('id').single()
+      : await supabase.from('funcionarios').insert(payloadFull).select('id').single();
 
     // Fallback caso a migration 011 ainda não tenha sido rodada no Supabase
     if (error && error.message?.includes('column')) {
       const payloadBasic = { nome, cargo, data_nascimento, ativo };
       const retry = editingId
-        ? await supabase.from('funcionarios').update(payloadBasic).eq('id', editingId)
-        : await supabase.from('funcionarios').insert(payloadBasic);
+        ? await supabase.from('funcionarios').update(payloadBasic).eq('id', editingId).select('id').single()
+        : await supabase.from('funcionarios').insert(payloadBasic).select('id').single();
       error = retry.error;
+      saved = retry.data;
       if (!error) {
         toast('Colaborador salvo, mas carga horária e restrições exigem a migration 011 no banco.', 'info', 8000);
       }
@@ -343,8 +424,63 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       errorDiv.style.display = 'block';
       return;
     }
+    if (!saved) {
+      errorDiv.textContent = 'O colaborador não foi confirmado pelo banco. Confira antes de tentar novamente.';
+      errorDiv.style.display = 'block';
+      return;
+    }
+    if (wantsAccess && validRecipientCode(code)) {
+      editingId = saved.id;
+      try {
+        await manageAccess({ action: 'create', funcionarioId: saved.id, code,
+          password: passwordInput.value,
+          enabled: accessEnabled });
+        passwordInput.value = '';
+      } catch (accessError) {
+        const { data: confirmed } = await supabase.from('perfis')
+          .select('user_id,telefone_login,codigo_login,push_habilitado')
+          .eq('funcionario_id', saved.id).eq('papel', 'assinante').maybeSingle();
+        if (confirmed) {
+          linkedRecipient = confirmed;
+          passwordInput.value = '';
+          renderAccess();
+          errorDiv.textContent = 'Colaborador salvo. A conta aparece vinculada, mas a resposta da criação falhou. Confira o código antes de entregar a senha.';
+        } else {
+          errorDiv.textContent = 'Colaborador salvo, mas o acesso não foi confirmado: ' +
+            (accessError instanceof Error ? accessError.message : 'erro desconhecido.');
+        }
+        errorDiv.style.display = 'block';
+        document.getElementById('modal-title')!.textContent = 'Editar Colaborador';
+        load();
+        return;
+      }
+    }
     closeModal();
     load();
+  }
+
+  let saving = false;
+  const saveButton = document.getElementById('btn-save') as HTMLButtonElement;
+  saveButton.addEventListener('click', async () => {
+    if (saving) return;
+    saving = true;
+    saveButton.disabled = true;
+    (document.getElementById('btn-cancel') as HTMLButtonElement).disabled = true;
+    (document.getElementById('modal-close') as HTMLButtonElement).disabled = true;
+    (document.getElementById('access-toggle') as HTMLButtonElement).disabled = true;
+    try { await saveEmployee(); }
+    catch (error) {
+      const errorDiv = document.getElementById('form-error')!;
+      errorDiv.textContent = error instanceof Error ? error.message : 'Não foi possível salvar o colaborador.';
+      errorDiv.style.display = 'block';
+    }
+    finally {
+      saving = false;
+      saveButton.disabled = false;
+      (document.getElementById('btn-cancel') as HTMLButtonElement).disabled = false;
+      (document.getElementById('modal-close') as HTMLButtonElement).disabled = false;
+      (document.getElementById('access-toggle') as HTMLButtonElement).disabled = false;
+    }
   });
 
   load();

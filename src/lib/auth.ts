@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
-export type Papel = 'gestor' | 'operador';
+export type Papel = 'gestor' | 'operador' | 'assinante';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -19,9 +19,7 @@ let papelCache: Promise<Papel | null> | null = null;
 /**
  * Papel do usuário logado (gestor/operador), ou null sem login.
  *
- * Se o banco ainda não tem a migration 015 (a função papel_atual não
- * existe), todo usuário logado é tratado como gestor — que é exatamente
- * como o sistema funcionava antes dos papéis.
+ * Falha fechada caso o banco não consiga informar o papel atual.
  */
 export function obterPapel(): Promise<Papel | null> {
   papelCache ??= (async () => {
@@ -29,8 +27,7 @@ export function obterPapel(): Promise<Papel | null> {
     if (!sessao) return null;
     const { data, error } = await supabase.rpc('papel_atual');
     if (error) {
-      const semFuncao = error.code === 'PGRST202' || /papel_atual/.test(error.message ?? '');
-      return semFuncao ? 'gestor' : null;
+      return null;
     }
     return (data as Papel | null) ?? null;
   })();

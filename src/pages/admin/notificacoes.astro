@@ -3,7 +3,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import { COLLECTIVE_BODY } from '../../../supabase/functions/send-push/collective';
 const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
 ---
-<AdminLayout title="Notificações" active="notificacoes" papel="equipe">
+<AdminLayout title="Notificações" active="notificacoes" papel="notificacoes">
   <section class="card" id="push-panel" data-public-key={publicKey} style="margin-bottom:var(--sp-4)">
     <div class="card-body">
       <h2>Notificações neste dispositivo</h2>
@@ -21,7 +21,7 @@ const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
   <section class="card" data-papel="gestor" hidden style="margin-bottom:var(--sp-4)">
     <div class="card-body">
       <h2>Teste coletivo</h2>
-      <p><strong>Público:</strong> dispositivos inscritos voluntariamente por gestores e operadores que ainda têm perfil ativo. Quem não ativou neste dispositivo não entra no teste.</p>
+      <p><strong>Público:</strong> dispositivos inscritos voluntariamente por contas com recebimento liberado. Quem não ativou neste dispositivo não entra no teste.</p>
       <p><strong>Mensagem fixa:</strong> “{COLLECTIVE_BODY}”</p>
       <p class="form-hint">Limite de 100 dispositivos e um disparo coletivo a cada 24 horas. O envio só começa depois da conferência do público e da sua confirmação.</p>
       <button class="btn btn-ghost" id="push-collective" type="button">Conferir público para teste coletivo</button>
@@ -79,17 +79,20 @@ const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
     const scope = new URL(import.meta.env.BASE_URL, location.origin).href;
     const reg = await navigator.serviceWorker.getRegistration(scope);
     const sub = await reg?.pushManager.getSubscription();
+    const { data: allowed, error: permissionError } = await supabase.rpc('pode_inscrever_push');
+    if (permissionError) throw permissionError;
     currentId = null;
     if (sub) {
       const { data, error } = await supabase.from('push_inscricoes').select('id').eq('endpoint', sub.endpoint).maybeSingle();
       if (error) throw error;
       currentId = data?.id ?? null;
     }
-    status.textContent = currentId ? 'Ativadas neste dispositivo.' : sub ? 'Inscrição local sem registro. Ative novamente para sincronizar.' : 'Desativadas neste dispositivo.';
-    enable.hidden = !!currentId;
+    status.textContent = !allowed ? 'Recebimento bloqueado pelo gestor. Você pode desativar uma inscrição existente.' :
+      currentId ? 'Ativadas neste dispositivo.' : sub ? 'Inscrição local sem registro. Ative novamente para sincronizar.' : 'Desativadas neste dispositivo.';
+    enable.hidden = !!currentId || !allowed;
     disable.hidden = !currentId;
-    test.hidden = !currentId || await obterPapel() !== 'gestor';
-    consentLabel.hidden = !!currentId;
+    test.hidden = !currentId || !allowed || await obterPapel() !== 'gestor';
+    consentLabel.hidden = !!currentId || !allowed;
     const { data, error } = await supabase.from('push_entregas')
       .select('criado_em,estado,http_status').order('criado_em', { ascending: false }).limit(10);
     if (error) throw error;
@@ -134,7 +137,8 @@ const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
     });
     if (previewError || !preview || typeof preview.count !== 'number' ||
       typeof preview.managers !== 'number' || typeof preview.operators !== 'number' ||
-      preview.managers + preview.operators !== preview.count) {
+      typeof preview.subscribers !== 'number' ||
+      preview.managers + preview.operators + preview.subscribers !== preview.count) {
       collectiveStatus.textContent = await pushError(previewError, 'Não foi possível conferir o público. Nenhum envio foi iniciado.');
       return;
     }
@@ -143,18 +147,19 @@ const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
       return;
     }
     if (preview.count === 0) {
-      collectiveStatus.textContent = 'Nenhum dispositivo de gestor ou operador está inscrito. Nada foi enviado.';
+      collectiveStatus.textContent = 'Nenhum dispositivo liberado está inscrito. Nada foi enviado.';
       return;
     }
-    collectiveStatus.textContent = `${preview.count} dispositivo(s) inscrito(s): ${preview.managers} de gestores e ${preview.operators} de operadores.`;
+    collectiveStatus.textContent = `${preview.count} dispositivo(s) inscrito(s): ${preview.managers} de gestores, ${preview.operators} de operadores e ${preview.subscribers} de destinatários.`;
     const confirmed = window.confirm(
-      `Enviar uma notificação de teste para ${preview.count} dispositivo(s) inscrito(s)?\nGestores: ${preview.managers}. Operadores: ${preview.operators}.\n\nMensagem fixa: “${COLLECTIVE_BODY}”\n\nO envio não pode ser desfeito.`,
+      `Enviar uma notificação de teste para ${preview.count} dispositivo(s) inscrito(s)?\nGestores: ${preview.managers}. Operadores: ${preview.operators}. Destinatários: ${preview.subscribers}.\n\nMensagem fixa: “${COLLECTIVE_BODY}”\n\nO envio não pode ser desfeito.`,
     );
     if (!confirmed) { collectiveStatus.textContent = 'Teste coletivo cancelado. Nenhuma notificação foi enviada.'; return; }
     collectiveStatus.textContent = 'Enviando teste coletivo…';
     const { data: result, error: sendError } = await supabase.functions.invoke('send-push', {
       body: { action: 'send-collective', expectedCount: preview.count,
-        expectedManagers: preview.managers, expectedOperators: preview.operators },
+        expectedManagers: preview.managers, expectedOperators: preview.operators,
+        expectedSubscribers: preview.subscribers },
     });
     if (sendError || !result || typeof result.accepted !== 'number') {
       collectiveStatus.textContent = await pushError(sendError, 'O envio não foi concluído. Consulte o histórico antes de tentar novamente.');

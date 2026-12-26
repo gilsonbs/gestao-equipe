@@ -12,13 +12,13 @@ import Head from '../../components/Head.astro';
     <div class="login-header">
       <img class="login-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="64" height="64" />
       <h1>Gestão de Equipe</h1>
-      <p>Painel Administrativo</p>
+      <p>Acesso à equipe e notificações</p>
     </div>
 
     <form id="login-form">
       <div class="form-group">
-        <label class="form-label" for="email">E-mail</label>
-        <input class="form-control" type="email" id="email" required autocomplete="email" placeholder="seu@email.com" />
+        <label class="form-label" for="identificador">E-mail do gestor ou código do funcionário</label>
+        <input class="form-control" type="text" id="identificador" required autocomplete="username" placeholder="seu@email.com ou código de acesso" />
       </div>
       <div class="form-group">
         <label class="form-label" for="password">Senha</label>
@@ -33,6 +33,8 @@ import Head from '../../components/Head.astro';
 
 <script>
   import { supabase } from '../../lib/supabase';
+  import { recipientEmail } from '../../../supabase/functions/manage-push-recipients/validation';
+  import { normalizeBrazilMobile } from '../../lib/phone-auth';
 
   const BASE = import.meta.env.BASE_URL;
 
@@ -41,14 +43,20 @@ import Head from '../../components/Head.astro';
    * site: um ?voltar=https://outro-site.com viraria um redirecionamento
    * aberto, útil para golpes de phishing.
    */
-  function destino(): string {
+  function destino(papel: string | null): string {
+    if (papel === 'assinante') return BASE + 'admin/notificacoes/';
     const voltar = new URLSearchParams(location.search).get('voltar') ?? '';
     const seguro = voltar.startsWith(BASE + 'admin/') && !voltar.startsWith('//') && !voltar.includes('/login');
     return seguro ? voltar : BASE + 'admin/';
   }
 
-  supabase.auth.getSession().then(({ data: { session } }) => {
-    if (session) location.href = destino();
+  async function papelAtual(): Promise<string | null> {
+    const { data, error } = await supabase.rpc('papel_atual');
+    return error ? null : data;
+  }
+
+  supabase.auth.getSession().then(async ({ data: { session } }) => {
+    if (session) location.href = destino(await papelAtual());
   });
 
   const form = document.getElementById('login-form') as HTMLFormElement;
@@ -66,7 +74,7 @@ import Head from '../../components/Head.astro';
     if (error.status === 429 || msg.includes('rate limit')) {
       return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
     }
-    return 'E-mail ou senha incorretos.';
+    return 'Código, e-mail ou senha incorretos.';
   }
 
   form.addEventListener('submit', async (e) => {
@@ -75,10 +83,21 @@ import Head from '../../components/Head.astro';
     btnSubmit.disabled = true;
     btnSubmit.textContent = 'Entrando...';
 
-    const email = (document.getElementById('email') as HTMLInputElement).value.trim();
+    const identifier = (document.getElementById('identificador') as HTMLInputElement).value.trim();
     const password = (document.getElementById('password') as HTMLInputElement).value;
-
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const email = identifier.includes('@') ? identifier : recipientEmail(identifier);
+    // Preserva o acesso de eventuais contas antigas por telefone, sem criar novas.
+    const phone = email ? null : normalizeBrazilMobile(identifier);
+    if (!email && !phone) {
+      errorMsg.textContent = 'Informe seu e-mail ou código de 4 a 12 dígitos.';
+      errorMsg.style.display = 'block';
+      btnSubmit.disabled = false;
+      btnSubmit.textContent = 'Entrar';
+      return;
+    }
+    const { error } = await supabase.auth.signInWithPassword(email
+      ? { email, password }
+      : { phone: phone!, password });
 
     if (error) {
       errorMsg.textContent = mensagemErro(error);
@@ -86,7 +105,16 @@ import Head from '../../components/Head.astro';
       btnSubmit.disabled = false;
       btnSubmit.textContent = 'Entrar';
     } else {
-      location.href = destino();
+      const papel = await papelAtual();
+      if (!papel) {
+        await supabase.auth.signOut();
+        errorMsg.textContent = 'Esta conta ainda não tem acesso liberado.';
+        errorMsg.style.display = 'block';
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = 'Entrar';
+        return;
+      }
+      location.href = destino(papel);
     }
   });
 </script>
