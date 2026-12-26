@@ -1,18 +1,31 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import { COLLECTIVE_BODY } from '../../../supabase/functions/send-push/collective';
 const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
 ---
-<AdminLayout title="Notificações" active="notificacoes" papel="gestor">
+<AdminLayout title="Notificações" active="notificacoes" papel="equipe">
   <section class="card" id="push-panel" data-public-key={publicKey} style="margin-bottom:var(--sp-4)">
     <div class="card-body">
       <h2>Notificações neste dispositivo</h2>
+      <p>Você decide se este dispositivo participa dos testes. Ao ativar, ele poderá receber o teste coletivo enviado por um gestor. Desativar remove sua inscrição deste dispositivo.</p>
       <p id="push-status" role="status">Verificando…</p>
+      <p id="push-consent-label"><label><input id="push-consent" type="checkbox" /> Aceito receber notificações de teste neste dispositivo.</label></p>
       <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
-        <button class="btn btn-primary" id="push-enable" type="button" hidden>Ativar</button>
+        <button class="btn btn-primary" id="push-enable" type="button" hidden>Ativar neste dispositivo</button>
         <button class="btn btn-ghost" id="push-disable" type="button" hidden>Desativar</button>
-        <button class="btn btn-ghost" id="push-test" type="button" hidden>Enviar teste para este dispositivo</button>
+        <button class="btn btn-ghost" id="push-test" type="button" data-papel="gestor" hidden>Enviar teste para este dispositivo</button>
       </div>
       <p class="form-hint">O teste envia apenas para este navegador. A aceitação pelo serviço de Push não confirma que a notificação apareceu na tela.</p>
+    </div>
+  </section>
+  <section class="card" data-papel="gestor" hidden style="margin-bottom:var(--sp-4)">
+    <div class="card-body">
+      <h2>Teste coletivo</h2>
+      <p><strong>Público:</strong> dispositivos inscritos voluntariamente por gestores e operadores que ainda têm perfil ativo. Quem não ativou neste dispositivo não entra no teste.</p>
+      <p><strong>Mensagem fixa:</strong> “{COLLECTIVE_BODY}”</p>
+      <p class="form-hint">Limite de 100 dispositivos e um disparo coletivo a cada 24 horas. O envio só começa depois da conferência do público e da sua confirmação.</p>
+      <button class="btn btn-ghost" id="push-collective" type="button">Conferir público para teste coletivo</button>
+      <p id="push-collective-status" role="status" aria-live="polite"></p>
     </div>
   </section>
   <section class="card">
@@ -26,15 +39,33 @@ const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
 <script>
   import { supabase } from '../../lib/supabase';
   import { enablePush, disablePush, pushSupported } from '../../lib/web-push';
+  import { obterPapel } from '../../lib/auth';
+  import { COLLECTIVE_BODY } from '../../../supabase/functions/send-push/collective';
 
   const status = document.getElementById('push-status')!;
   const publicKey = (document.getElementById('push-panel') as HTMLElement).dataset.publicKey ?? '';
   const enable = document.getElementById('push-enable') as HTMLButtonElement;
+  const consent = document.getElementById('push-consent') as HTMLInputElement;
+  const consentLabel = document.getElementById('push-consent-label')!;
   const disable = document.getElementById('push-disable') as HTMLButtonElement;
   const test = document.getElementById('push-test') as HTMLButtonElement;
   const history = document.getElementById('push-history')!;
+  const collective = document.getElementById('push-collective') as HTMLButtonElement;
+  const collectiveStatus = document.getElementById('push-collective-status')!;
   let currentId: string | null = null;
   let busy = false;
+
+  async function pushError(error: unknown, fallback: string): Promise<string> {
+    const context = typeof error === 'object' && error !== null && 'context' in error
+      ? (error as { context?: unknown }).context : null;
+    if (context instanceof Response) {
+      try {
+        const body = await context.clone().json();
+        if (typeof body?.error === 'string') return body.error.slice(0, 240);
+      } catch {}
+    }
+    return fallback;
+  }
 
   async function refresh() {
     if (!pushSupported()) {
@@ -56,8 +87,9 @@ const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
     }
     status.textContent = currentId ? 'Ativadas neste dispositivo.' : sub ? 'Inscrição local sem registro. Ative novamente para sincronizar.' : 'Desativadas neste dispositivo.';
     enable.hidden = !!currentId;
-    disable.hidden = !sub;
-    test.hidden = !currentId;
+    disable.hidden = !currentId;
+    test.hidden = !currentId || await obterPapel() !== 'gestor';
+    consentLabel.hidden = !!currentId;
     const { data, error } = await supabase.from('push_entregas')
       .select('criado_em,estado,http_status').order('criado_em', { ascending: false }).limit(10);
     if (error) throw error;
@@ -73,24 +105,62 @@ const publicKey = import.meta.env.PUBLIC_VAPID_PUBLIC_KEY ?? '';
     history.append(list);
   }
 
-  async function run(task: () => Promise<void>) {
+  async function run(task: () => Promise<void>, errorTarget = status) {
     if (busy) return;
     busy = true;
-    for (const button of [enable, disable, test]) (button as HTMLButtonElement).disabled = true;
+    for (const button of [enable, disable, test, collective]) button.disabled = true;
     try { await task(); await refresh(); }
     catch (error) {
       await refresh().catch(() => {});
-      status.textContent = error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
+      errorTarget.textContent = error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
     }
-    finally { busy = false; for (const button of [enable, disable, test]) (button as HTMLButtonElement).disabled = false; }
+    finally { busy = false; for (const button of [enable, disable, test, collective]) button.disabled = false; }
   }
 
-  enable.addEventListener('click', () => run(() => enablePush(publicKey)));
+  enable.addEventListener('click', () => run(async () => {
+    if (!consent.checked) throw new Error('Marque o consentimento antes de ativar.');
+    await enablePush(publicKey);
+  }));
   disable.addEventListener('click', () => run(disablePush));
   test.addEventListener('click', () => run(async () => {
     if (!currentId) throw new Error('Ative este dispositivo primeiro.');
     const { data, error } = await supabase.functions.invoke('send-push', { body: { subscriptionId: currentId } });
     if (error || data?.state !== 'aceito') throw new Error(data?.error ?? 'O serviço de Push não aceitou o teste. Consulte o histórico.');
   }));
+  collective.addEventListener('click', () => run(async () => {
+    collectiveStatus.textContent = 'Conferindo inscrições ativas…';
+    const { data: preview, error: previewError } = await supabase.functions.invoke('send-push', {
+      body: { action: 'preview-collective' },
+    });
+    if (previewError || !preview || typeof preview.count !== 'number' ||
+      typeof preview.managers !== 'number' || typeof preview.operators !== 'number' ||
+      preview.managers + preview.operators !== preview.count) {
+      collectiveStatus.textContent = await pushError(previewError, 'Não foi possível conferir o público. Nenhum envio foi iniciado.');
+      return;
+    }
+    if (preview.nextAllowedAt) {
+      collectiveStatus.textContent = `Novo teste coletivo disponível após ${new Date(preview.nextAllowedAt).toLocaleString('pt-BR')}.`;
+      return;
+    }
+    if (preview.count === 0) {
+      collectiveStatus.textContent = 'Nenhum dispositivo de gestor ou operador está inscrito. Nada foi enviado.';
+      return;
+    }
+    collectiveStatus.textContent = `${preview.count} dispositivo(s) inscrito(s): ${preview.managers} de gestores e ${preview.operators} de operadores.`;
+    const confirmed = window.confirm(
+      `Enviar uma notificação de teste para ${preview.count} dispositivo(s) inscrito(s)?\nGestores: ${preview.managers}. Operadores: ${preview.operators}.\n\nMensagem fixa: “${COLLECTIVE_BODY}”\n\nO envio não pode ser desfeito.`,
+    );
+    if (!confirmed) { collectiveStatus.textContent = 'Teste coletivo cancelado. Nenhuma notificação foi enviada.'; return; }
+    collectiveStatus.textContent = 'Enviando teste coletivo…';
+    const { data: result, error: sendError } = await supabase.functions.invoke('send-push', {
+      body: { action: 'send-collective', expectedCount: preview.count,
+        expectedManagers: preview.managers, expectedOperators: preview.operators },
+    });
+    if (sendError || !result || typeof result.accepted !== 'number') {
+      collectiveStatus.textContent = await pushError(sendError, 'O envio não foi concluído. Consulte o histórico antes de tentar novamente.');
+      return;
+    }
+    collectiveStatus.textContent = `Teste encerrado: ${result.accepted} aceito(s), ${result.failed} falha(s), ${result.expired} inscrição(ões) expirada(s), ${result.skipped} ignorada(s) por mudança de consentimento ou papel.${result.incomplete ? ' Execução parcial.' : ''} Aceitação pelo serviço não garante exibição no dispositivo.`;
+  }, collectiveStatus));
   refresh().catch(() => { status.textContent = 'Não foi possível consultar as notificações.'; });
 </script>

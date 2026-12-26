@@ -32,7 +32,12 @@ WITH checagens(versao, descricao, aplicada) AS (
     ('015', 'perfis gestor/operador e views públicas', to_regclass('public.perfis') IS NOT NULL),
     ('016', 'leitura anônima fechada',   NOT EXISTS (SELECT 1 FROM pg_policies
         WHERE schemaname = 'public' AND tablename = 'funcionarios' AND policyname = 'Leitura pública - funcionarios')),
-    ('017', 'painel de ocorrências',     to_regclass('public.ocorrencias') IS NOT NULL)
+    ('017', 'painel de ocorrências',     to_regclass('public.ocorrencias') IS NOT NULL),
+    ('018', 'inscrições Web Push',       to_regclass('public.push_inscricoes') IS NOT NULL),
+    ('019', 'teste coletivo Web Push',  to_regclass('public.push_disparos_coletivos') IS NOT NULL),
+    ('020', 'opt-in Web Push da equipe', EXISTS (SELECT 1 FROM pg_policies
+      WHERE schemaname = 'public' AND tablename = 'push_inscricoes'
+        AND policyname = 'push_inscricoes_proprias' AND qual LIKE '%eh_membro%'))
 )
 SELECT
   versao,

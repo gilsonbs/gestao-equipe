@@ -277,6 +277,9 @@ versão vista. O botão 🌙/☀️ alterna o tema escuro.
 Gestores podem ativar notificações no próprio dispositivo e enviar um teste
 pela tela **Admin → Notificações**. Configuração e implantação estão em
 [`docs/web-push.md`](./docs/web-push.md).
+O teste coletivo é uma ação separada, com confirmação, e alcança dispositivos
+inscritos voluntariamente por gestores e operadores. Somente gestores podem
+disparar; cada pessoa gerencia apenas a própria inscrição.
 
 ## Exportar ShiftHub para o calendário
 
