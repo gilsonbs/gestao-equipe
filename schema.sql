@@ -1,6 +1,6 @@
 -- =============================================
 -- Schema: Gestão de Equipe — estado ATUAL completo (equivale às
--- migrations 001 a 020 aplicadas em sequência).
+-- migrations 001 a 021 aplicadas em sequência).
 --
 -- Execute no Supabase SQL Editor apenas em um banco NOVO.
 --
@@ -364,17 +364,21 @@ CREATE POLICY "Leitura equipe - controle_migracoes" ON public.controle_migracoes
 -- ---------------------------------------------
 CREATE TABLE IF NOT EXISTS public.perfis (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  papel text NOT NULL DEFAULT 'operador' CHECK (papel IN ('gestor', 'operador')),
+  papel text NOT NULL DEFAULT 'assinante' CHECK (papel IN ('gestor', 'operador', 'assinante')),
   nome text,
+  funcionario_id uuid UNIQUE REFERENCES public.funcionarios(id) ON DELETE SET NULL,
+  telefone_login text UNIQUE CHECK (telefone_login IS NULL OR telefone_login ~ '^\+55[1-9][0-9]9[0-9]{8}$'),
+  codigo_login text UNIQUE CHECK (codigo_login IS NULL OR codigo_login ~ '^[0-9]{4,12}$'),
+  push_habilitado boolean NOT NULL DEFAULT false,
   created_at timestamptz DEFAULT now()
 );
 
 -- Quem já tem acesso hoje continua com acesso total.
-INSERT INTO public.perfis (user_id, papel, nome)
-SELECT u.id, 'gestor', u.email FROM auth.users u
+INSERT INTO public.perfis (user_id, papel, nome, push_habilitado)
+SELECT u.id, 'gestor', u.email, true FROM auth.users u
 ON CONFLICT (user_id) DO NOTHING;
 
--- Contas novas (criadas em Authentication → Users) entram como operador.
+-- Contas novas entram sem funções administrativas.
 -- Para promover: UPDATE perfis SET papel = 'gestor' WHERE nome = 'email@...';
 CREATE OR REPLACE FUNCTION public.criar_perfil_novo_usuario()
 RETURNS trigger
@@ -384,7 +388,7 @@ SET search_path = public, pg_temp
 AS $$
 BEGIN
   INSERT INTO public.perfis (user_id, papel, nome)
-  VALUES (NEW.id, 'operador', NEW.email)
+  VALUES (NEW.id, 'assinante', coalesce(NEW.phone, NEW.email))
   ON CONFLICT (user_id) DO NOTHING;
   RETURN NEW;
 END;
@@ -416,11 +420,31 @@ RETURNS boolean
 LANGUAGE sql STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $$ SELECT public.papel_atual() IS NOT NULL $$;
+AS $$ SELECT coalesce(public.papel_atual() IN ('gestor', 'operador'), false) $$;
+
+CREATE OR REPLACE FUNCTION public.tem_conta_push()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.perfis
+    WHERE user_id = auth.uid() AND papel IN ('gestor', 'operador', 'assinante'))
+$$;
+CREATE OR REPLACE FUNCTION public.pode_inscrever_push()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.perfis p
+    WHERE p.user_id = auth.uid() AND p.papel IN ('gestor', 'operador', 'assinante')
+      AND p.push_habilitado AND (p.papel <> 'assinante' OR EXISTS (
+        SELECT 1 FROM public.funcionarios f WHERE f.id = p.funcionario_id AND f.ativo)))
+$$;
+REVOKE ALL ON FUNCTION public.tem_conta_push(), public.pode_inscrever_push() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tem_conta_push(), public.pode_inscrever_push() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.papel_atual(), public.eh_gestor(), public.eh_membro() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.papel_atual(), public.eh_gestor(), public.eh_membro() TO anon, authenticated;
 REVOKE ALL ON FUNCTION public.criar_perfil_novo_usuario() FROM PUBLIC, anon, authenticated;
+DROP POLICY IF EXISTS "Leitura equipe - controle_migracoes" ON public.controle_migracoes;
+CREATE POLICY "Leitura equipe - controle_migracoes" ON public.controle_migracoes
+  FOR SELECT TO authenticated USING ((select public.eh_membro()));
 
 ALTER TABLE public.perfis ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Perfil próprio" ON public.perfis;
@@ -917,11 +941,12 @@ ALTER TABLE public.push_inscricoes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.push_inscricoes FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, DELETE ON public.push_inscricoes TO authenticated;
 GRANT ALL ON public.push_inscricoes TO service_role;
-DROP POLICY IF EXISTS push_inscricoes_proprias ON public.push_inscricoes;
-CREATE POLICY push_inscricoes_proprias ON public.push_inscricoes
-  FOR ALL TO authenticated
-  USING (user_id = (select auth.uid()) AND (select public.eh_membro()))
-  WITH CHECK (user_id = (select auth.uid()) AND (select public.eh_membro()));
+CREATE POLICY push_inscricoes_ler ON public.push_inscricoes FOR SELECT TO authenticated
+  USING (user_id = (select auth.uid()) AND (select public.tem_conta_push()));
+CREATE POLICY push_inscricoes_criar ON public.push_inscricoes FOR INSERT TO authenticated
+  WITH CHECK (user_id = (select auth.uid()) AND (select public.pode_inscrever_push()));
+CREATE POLICY push_inscricoes_remover ON public.push_inscricoes FOR DELETE TO authenticated
+  USING (user_id = (select auth.uid()) AND (select public.tem_conta_push()));
 
 CREATE TABLE IF NOT EXISTS public.push_entregas (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -939,7 +964,7 @@ GRANT ALL ON public.push_entregas TO service_role;
 DROP POLICY IF EXISTS push_entregas_proprias ON public.push_entregas;
 CREATE POLICY push_entregas_proprias ON public.push_entregas
   FOR SELECT TO authenticated
-  USING (user_id = (select auth.uid()) AND (select public.eh_membro()));
+  USING (user_id = (select auth.uid()) AND (select public.tem_conta_push()));
 CREATE INDEX IF NOT EXISTS idx_push_entregas_user_data ON public.push_entregas(user_id, criado_em DESC);
 
 -- 019: reserva e intervalo móvel para o teste coletivo.
@@ -987,6 +1012,6 @@ GRANT EXECUTE ON FUNCTION public.reservar_teste_push_coletivo(uuid, integer) TO 
 -- Registra que este banco já nasce na versão mais recente.
 INSERT INTO controle_migracoes (versao, descricao)
 SELECT v, 'Incluída no schema.sql' FROM unnest(ARRAY[
-  '001','002','003','004','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020'
+  '001','002','003','004','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'
 ]) AS v
 ON CONFLICT (versao) DO NOTHING;

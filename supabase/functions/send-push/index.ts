@@ -3,8 +3,8 @@ import webpush from 'npm:web-push@3.6.7';
 import { deliveryState, validPushEndpoint } from './security.ts';
 import {
   COLLECTIVE_BODY, COLLECTIVE_TITLE, MAX_RECIPIENTS,
-  collectEligibleSubscriptions, processCollective, validExpectedCount,
-  type EligibleRole, type PushSubscriptionRow,
+  collectEligibleSubscriptions, eligibleProfileRoles, processCollective, validExpectedCount,
+  type EligibleRole, type ProfileRow, type PushSubscriptionRow,
 } from './collective.ts';
 
 const origin = Deno.env.get('PUSH_ALLOWED_ORIGIN');
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
   if (authError || !user) return reply(401, { error: 'Sessão inválida.' });
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
   const { data: profile, error: profileError } = await admin.from('perfis')
-    .select('papel').eq('user_id', user.id).maybeSingle();
+    .select('papel,push_habilitado').eq('user_id', user.id).maybeSingle();
   if (profileError) return reply(503, { error: 'Não foi possível validar o papel.' });
   if (profile?.papel !== 'gestor') return reply(403, { error: 'Apenas gestores podem enviar testes.' });
 
@@ -62,10 +62,21 @@ Deno.serve(async (req) => {
     };
     const eligibleRoles = async (userIds: string[]): Promise<Map<string, EligibleRole>> => {
       if (!userIds.length) return new Map();
-      const { data, error } = await admin.from('perfis').select('user_id,papel')
-        .in('user_id', userIds).in('papel', ['gestor', 'operador']);
+      const { data, error } = await admin.from('perfis')
+        .select('user_id,papel,funcionario_id,push_habilitado')
+        .in('user_id', userIds).in('papel', ['gestor', 'operador', 'assinante'])
+        .eq('push_habilitado', true);
       if (error || !data) throw new Error('Falha ao consultar permissões.');
-      return new Map(data.map(row => [row.user_id, row.papel as EligibleRole]));
+      const employeeIds = data.filter(row => row.papel === 'assinante' && row.funcionario_id)
+        .map(row => row.funcionario_id as string);
+      let activeEmployees = new Set<string>();
+      if (employeeIds.length) {
+        const { data: employees, error: employeesError } = await admin.from('funcionarios')
+          .select('id').in('id', employeeIds).eq('ativo', true);
+        if (employeesError || !employees) throw new Error('Falha ao conferir funcionários.');
+        activeEmployees = new Set(employees.map(employee => employee.id));
+      }
+      return eligibleProfileRoles(data as ProfileRow[], activeEmployees);
     };
     let audience;
     try { audience = await collectEligibleSubscriptions(pageAfter, eligibleRoles); }
@@ -81,6 +92,7 @@ Deno.serve(async (req) => {
       const nextAllowedAt = last && Date.parse(last.criado_em) + 86_400_000 > Date.now()
         ? new Date(Date.parse(last.criado_em) + 86_400_000).toISOString() : null;
       return reply(200, { count, managers: audience.managers, operators: audience.operators,
+        subscribers: audience.subscribers,
         maxRecipients: MAX_RECIPIENTS, nextAllowedAt });
     }
     const expectedCount = typeof body === 'object' && body !== null && 'expectedCount' in body
@@ -89,8 +101,11 @@ Deno.serve(async (req) => {
       ? (body as { expectedManagers: unknown }).expectedManagers : null;
     const expectedOperators = typeof body === 'object' && body !== null && 'expectedOperators' in body
       ? (body as { expectedOperators: unknown }).expectedOperators : null;
+    const expectedSubscribers = typeof body === 'object' && body !== null && 'expectedSubscribers' in body
+      ? (body as { expectedSubscribers: unknown }).expectedSubscribers : null;
     if (!validExpectedCount(expectedCount) || expectedCount !== count ||
-      expectedManagers !== audience.managers || expectedOperators !== audience.operators) {
+      expectedManagers !== audience.managers || expectedOperators !== audience.operators ||
+      expectedSubscribers !== audience.subscribers) {
       return reply(409, { error: 'O público mudou. Confira novamente antes de enviar.' });
     }
     try { webpush.setVapidDetails(subject, publicKey, privateKey); }
@@ -152,6 +167,7 @@ Deno.serve(async (req) => {
       message: 'Aceitação pelo serviço de Push não garante exibição no dispositivo.' });
   }
   if (action !== null) return reply(400, { error: 'Ação inválida.' });
+  if (!profile.push_habilitado) return reply(403, { error: 'Recebimento bloqueado.' });
   const subscriptionId = typeof body === 'object' && body !== null && 'subscriptionId' in body
     ? (body as { subscriptionId: unknown }).subscriptionId : null;
   if (typeof subscriptionId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(subscriptionId)) {

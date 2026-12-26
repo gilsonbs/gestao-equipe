@@ -1,28 +1,66 @@
-#!/usr/bin/env bash
-# Testa o banco num Postgres local/CI: instala o schema.sql do zero, reaplica
-# as migrations 015/016/017/018/019/020 (precisam ser idempotentes) e roda os testes de RLS.
-#
-#   PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres ./tests/sql/rodar.sh
-set -euo pipefail
+#!/bin/sh
+# Executa schema, migrations e RLS em uma base local descartável criada por este script.
+# Nunca aponta para um servidor remoto nem remove uma base já existente.
+set -eu
 cd "$(dirname "$0")/../.."
 
-DB="${TEST_DB:-gestao_equipe_teste}"
+DB="${TEST_DB:-gestao_equipe_teste_$$}"
+case "$DB" in
+  ''|*[!a-zA-Z0-9_]*) echo 'Nome da base de teste inválido.' >&2; exit 1 ;;
+esac
 case "${PGHOST:-localhost}" in
   localhost|127.0.0.1|::1) ;;
-  *) echo "Os testes de RLS exigem PostgreSQL local; PGHOST remoto foi recusado." >&2; exit 1 ;;
+  *) echo 'Os testes de RLS exigem PostgreSQL local; PGHOST remoto foi recusado.' >&2; exit 1 ;;
 esac
-PSQL=(psql -v ON_ERROR_STOP=1 -q -X)
 
-"${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB"
+psql_test() { psql -v ON_ERROR_STOP=1 -q -X "$@"; }
+if [ "$(psql_test -d postgres -At -c "SELECT 1 FROM pg_database WHERE datname = '$DB'")" = 1 ]; then
+  echo 'A base de teste já existe; nenhum dado foi removido.' >&2
+  exit 1
+fi
+psql_test -d postgres -c "CREATE DATABASE \"$DB\"" >/dev/null
+LOG="$(mktemp)"
+cleanup() {
+  psql_test -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" >/dev/null || true
+  rm -f "$LOG"
+}
+trap cleanup EXIT
 
-"${PSQL[@]}" -d "$DB" -f tests/sql/00-supabase-stub.sql
-echo "→ schema.sql";              "${PSQL[@]}" -d "$DB" -f schema.sql >/dev/null 2>&1 || { "${PSQL[@]}" -d "$DB" -f schema.sql; exit 1; }
-echo "→ migration 015 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/015-perfis-e-views-publicas.sql >/dev/null 2>&1
-echo "→ migration 016 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/016-fecha-leitura-publica.sql >/dev/null 2>&1
-echo "→ migration 017 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/017-ocorrencias.sql >/dev/null 2>&1
-echo "→ migration 018 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/018-web-push.sql >/dev/null 2>&1
-echo "→ migration 019 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/019-push-coletivo.sql >/dev/null 2>&1
-echo "→ migration 020 (reaplicada)"; "${PSQL[@]}" -d "$DB" -f migrations/020-push-opt-in-equipe.sql >/dev/null 2>&1
-echo "→ testes de RLS"
-"${PSQL[@]}" -d "$DB" -f tests/sql/90-rls.sql 2>&1 | grep -E 'FALHOU|ERROR|passaram' | tee /tmp/rls.out
-grep -q 'passaram' /tmp/rls.out
+run_file() {
+  echo "→ $1"
+  if ! psql_test -d "$DB" -f "$2" >"$LOG" 2>&1; then
+    tail -n 30 "$LOG" >&2
+    exit 1
+  fi
+}
+
+run_file 'stub Supabase' tests/sql/00-supabase-stub.sql
+run_file 'schema.sql' "${SCHEMA_FILE:-schema.sql}"
+for version in 015 016 017 018 019 020 021 022; do
+  case "$version" in
+    015) file=migrations/015-perfis-e-views-publicas.sql ;;
+    016) file=migrations/016-fecha-leitura-publica.sql ;;
+    017) file=migrations/017-ocorrencias.sql ;;
+    018) file=migrations/018-web-push.sql ;;
+    019) file=migrations/019-push-coletivo.sql ;;
+    020) file=migrations/020-push-opt-in-equipe.sql ;;
+    021) file=migrations/021-acesso-push-por-celular.sql ;;
+    022) file=migrations/022-acesso-push-por-codigo.sql ;;
+  esac
+  if [ "$version" = 021 ] && [ -n "${PRE_021_FILE:-}" ]; then
+    run_file 'dados anteriores à 021' "$PRE_021_FILE"
+  fi
+  run_file "migration $version reaplicada" "$file"
+  if [ "$version" = 021 ] && [ -n "${POST_021_FILE:-}" ]; then
+    run_file 'preservação após a 021' "$POST_021_FILE"
+  fi
+  if [ "$version" = 021 ] && [ -n "${PRE_022_FILE:-}" ]; then
+    run_file 'dados anteriores à 022' "$PRE_022_FILE"
+  fi
+  if [ "$version" = 022 ] && [ -n "${POST_022_FILE:-}" ]; then
+    run_file 'preservação após a 022' "$POST_022_FILE"
+  fi
+done
+run_file 'testes de RLS' tests/sql/90-rls.sql
+grep -E 'FALHOU|ERROR|passaram' "$LOG"
+grep -q 'passaram' "$LOG"

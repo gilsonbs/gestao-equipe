@@ -3,7 +3,21 @@ export const COLLECTIVE_BODY = 'Esta é uma mensagem de teste do Gestão de Equi
 export const MAX_RECIPIENTS = 100;
 export const PAGE_SIZE = 50;
 export const MAX_SCANNED = 500;
-export type EligibleRole = 'gestor' | 'operador';
+export type EligibleRole = 'gestor' | 'operador' | 'assinante';
+export type ProfileRow = { user_id: string; papel: string; funcionario_id: string | null;
+  push_habilitado: boolean };
+
+export function eligibleProfileRoles(rows: ProfileRow[], activeEmployees: Set<string>): Map<string, EligibleRole> {
+  const roles = new Map<string, EligibleRole>();
+  for (const row of rows) {
+    if (!row.push_habilitado) continue;
+    if (row.papel === 'gestor' || row.papel === 'operador') roles.set(row.user_id, row.papel);
+    if (row.papel === 'assinante' && row.funcionario_id && activeEmployees.has(row.funcionario_id)) {
+      roles.set(row.user_id, 'assinante');
+    }
+  }
+  return roles;
+}
 
 export type PushSubscriptionRow = {
   id: string;
@@ -17,6 +31,7 @@ export type Audience = {
   subscriptions: PushSubscriptionRow[];
   managers: number;
   operators: number;
+  subscribers: number;
   scanned: number;
   tooMany: boolean;
 };
@@ -31,10 +46,11 @@ export async function collectEligibleSubscriptions(
   let scanned = 0;
   let managers = 0;
   let operators = 0;
+  let subscribers = 0;
   while (scanned < MAX_SCANNED) {
     const page = await pageAfter(cursor, PAGE_SIZE);
     if (page.length > PAGE_SIZE) throw new Error('Página de inscrições inválida.');
-    if (!page.length) return { subscriptions, managers, operators, scanned, tooMany: false };
+    if (!page.length) return { subscriptions, managers, operators, subscribers, scanned, tooMany: false };
     if (cursor && page[0].id <= cursor) throw new Error('Paginação de inscrições inválida.');
     for (let i = 1; i < page.length; i++) {
       if (page[i].id <= page[i - 1].id) throw new Error('Ordem de inscrições inválida.');
@@ -46,14 +62,15 @@ export async function collectEligibleSubscriptions(
       const role = roles.get(row.user_id);
       if (role === 'gestor') { subscriptions.push(row); managers++; }
       if (role === 'operador') { subscriptions.push(row); operators++; }
+      if (role === 'assinante') { subscriptions.push(row); subscribers++; }
       if (subscriptions.length > MAX_RECIPIENTS) {
-        return { subscriptions: [], managers: 0, operators: 0, scanned, tooMany: true };
+        return { subscriptions: [], managers: 0, operators: 0, subscribers: 0, scanned, tooMany: true };
       }
     }
-    if (page.length < PAGE_SIZE) return { subscriptions, managers, operators, scanned, tooMany: false };
+    if (page.length < PAGE_SIZE) return { subscriptions, managers, operators, subscribers, scanned, tooMany: false };
   }
   // A full final page could have a successor. Refuse instead of sending to a partial audience.
-  return { subscriptions: [], managers: 0, operators: 0, scanned, tooMany: true };
+  return { subscriptions: [], managers: 0, operators: 0, subscribers: 0, scanned, tooMany: true };
 }
 
 export function validExpectedCount(value: unknown): value is number {

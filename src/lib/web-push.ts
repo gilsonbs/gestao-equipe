@@ -10,9 +10,14 @@ function decodeKey(key: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 }
 
-async function requireMember() {
-  const { data, error } = await supabase.rpc('eh_membro');
-  if (error || data !== true) throw new Error('É preciso ter um perfil ativo para receber notificações.');
+async function requirePushAccount() {
+  const { data, error } = await supabase.rpc('tem_conta_push');
+  if (error || data !== true) throw new Error('É preciso ter uma conta ativa para gerenciar notificações.');
+}
+
+async function requirePushPermission() {
+  const { data, error } = await supabase.rpc('pode_inscrever_push');
+  if (error || data !== true) throw new Error('O recebimento ainda não foi liberado pelo gestor.');
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
@@ -25,11 +30,11 @@ async function registration(): Promise<ServiceWorkerRegistration> {
 // Call directly from a user gesture, especially on iOS.
 export async function enablePush(publicKey: string): Promise<void> {
   if (!pushSupported()) throw new Error('Notificações não disponíveis neste navegador.');
+  await requirePushPermission();
   const key = decodeKey(publicKey);
   if (key.length !== 65 || key[0] !== 4) throw new Error('Chave VAPID inválida.');
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('Permissão de notificações não concedida.');
-  await requireMember();
   const reg = await registration();
   let sub = await reg.pushManager.getSubscription();
   const created = !sub;
@@ -54,7 +59,7 @@ export async function enablePush(publicKey: string): Promise<void> {
 }
 
 export async function disablePush(): Promise<void> {
-  await requireMember();
+  await requirePushAccount();
   const sub = await (await registration()).pushManager.getSubscription();
   if (!sub) return;
   const { data: owned, error: readError } = await supabase.from('push_inscricoes')

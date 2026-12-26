@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   COLLECTIVE_BODY, COLLECTIVE_TITLE, MAX_RECIPIENTS, PAGE_SIZE,
-  collectEligibleSubscriptions, processCollective, validExpectedCount, type EligibleRole, type PushSubscriptionRow,
+  collectEligibleSubscriptions, eligibleProfileRoles, processCollective, validExpectedCount,
+  type EligibleRole, type PushSubscriptionRow,
 } from '../../supabase/functions/send-push/collective';
 
 function row(n: number, user_id = 'gestor'): PushSubscriptionRow {
@@ -23,7 +24,7 @@ function source(rows: PushSubscriptionRow[]) {
 
 describe('teste coletivo de Web Push, sem rede', () => {
   const roles = (ids: string[]) => new Map(ids
-    .filter(id => id === 'gestor' || id === 'operador')
+    .filter(id => id === 'gestor' || id === 'operador' || id === 'assinante')
     .map(id => [id, id as EligibleRole]));
 
   it('usa páginas ordenadas e inclui gestores e operadores com perfil atual', async () => {
@@ -34,7 +35,27 @@ describe('teste coletivo de Web Push, sem rede', () => {
     expect(audience.subscriptions).toHaveLength(75);
     expect(audience.managers).toBe(50);
     expect(audience.operators).toBe(25);
+    expect(audience.subscribers).toBe(0);
     expect(cursors).toEqual([null, rows[PAGE_SIZE - 1].id]);
+  });
+
+  it('inclui apenas contas liberadas e funcionários ativos', () => {
+    const rows = [
+      { user_id: 'gestor', papel: 'gestor', funcionario_id: null, push_habilitado: true },
+      { user_id: 'liberado', papel: 'assinante', funcionario_id: 'f1', push_habilitado: true },
+      { user_id: 'bloqueado', papel: 'assinante', funcionario_id: 'f2', push_habilitado: false },
+      { user_id: 'inativo', papel: 'assinante', funcionario_id: 'f3', push_habilitado: true },
+      { user_id: 'sem-vinculo', papel: 'assinante', funcionario_id: null, push_habilitado: true },
+    ];
+    expect([...eligibleProfileRoles(rows, new Set(['f1', 'f2'])).entries()])
+      .toEqual([['gestor', 'gestor'], ['liberado', 'assinante']]);
+  });
+
+  it('conta dispositivos de destinatários na prévia', async () => {
+    const { pageAfter } = source([row(1, 'assinante'), row(2, 'assinante')]);
+    const audience = await collectEligibleSubscriptions(pageAfter, async ids => roles(ids));
+    expect(audience.subscribers).toBe(2);
+    expect(audience.subscriptions).toHaveLength(2);
   });
 
   it('não permite enviar para público truncado pelo limite de destinatários', async () => {
@@ -125,5 +146,21 @@ describe('teste coletivo de Web Push, sem rede', () => {
     });
     expect(sent).toHaveLength(5);
     expect(result).toEqual({ accepted: 5, failed: 0, expired: 0, skipped: 0, incomplete: true });
+  });
+
+  it('ignora grupo seguinte quando o gestor bloqueia o destinatário', async () => {
+    const rows = Array.from({ length: 6 }, (_, i) => row(i + 1, 'assinante'));
+    let checks = 0;
+    const sent: string[] = [];
+    const result = await processCollective(rows, {
+      getActive: async ids => rows.filter(item => ids.includes(item.id)),
+      eligibleRoles: async () => ++checks === 1 ? roles(['assinante']) : new Map(),
+      senderAuthorized: async () => true,
+      send: async item => { sent.push(item.id); return 201; },
+      audit: async () => true,
+      removeExpired: async () => true,
+    });
+    expect(sent).toHaveLength(5);
+    expect(result).toEqual({ accepted: 5, failed: 0, expired: 0, skipped: 1, incomplete: false });
   });
 });
