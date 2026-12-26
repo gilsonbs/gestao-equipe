@@ -1,0 +1,143 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+<AdminLayout title="Acessos a notificações" active="acessos-notificacoes" papel="gestor">
+  <section class="card" style="margin-bottom:var(--sp-4)">
+    <div class="card-body">
+      <h2>Criar acesso para funcionário</h2>
+      <p>Use o celular real da pessoa. Ela entrará com celular e senha, mas só terá acesso ao dashboard e às próprias notificações. A permissão do navegador deve ser ativada por ela no aparelho.</p>
+      <form id="create-recipient">
+        <div class="form-group"><label class="form-label" for="employee">Funcionário ativo</label><select class="form-control" id="employee" required></select></div>
+        <div class="form-group"><label class="form-label" for="phone">Celular com DDD</label><input class="form-control" id="phone" type="tel" autocomplete="off" inputmode="tel" placeholder="(11) 99999-9999" required /></div>
+        <div class="form-group"><label class="form-label" for="password">Senha inicial, pelo menos 12 caracteres</label><input class="form-control" id="password" type="password" autocomplete="new-password" minlength="12" required /></div>
+        <p><label><input id="initial-enabled" type="checkbox" /> Liberar este funcionário para receber testes após ele ativar o celular.</label></p>
+        <button class="btn btn-primary" type="submit">Criar conta</button>
+      </form>
+      <p id="create-status" role="status"></p>
+    </div>
+  </section>
+  <section class="card" style="margin-bottom:var(--sp-4)">
+    <div class="card-body">
+      <h2>Contas de destinatários</h2>
+      <p>Bloquear interrompe novos envios sem apagar a inscrição. A pessoa ainda pode entrar e desativar a inscrição do próprio celular.</p>
+      <div id="recipients" role="status">Carregando…</div>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-body">
+      <h2>Redefinir senha</h2>
+      <form id="reset-recipient">
+        <div class="form-group"><label class="form-label" for="reset-user">Conta</label><select class="form-control" id="reset-user" required></select></div>
+        <div class="form-group"><label class="form-label" for="new-password">Nova senha, pelo menos 12 caracteres</label><input class="form-control" id="new-password" type="password" autocomplete="new-password" minlength="12" required /></div>
+        <button class="btn btn-ghost" type="submit">Redefinir senha</button>
+      </form>
+      <p id="reset-status" role="status"></p>
+    </div>
+  </section>
+</AdminLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase';
+  import { normalizeBrazilMobile } from '../../lib/phone-auth';
+
+  type Employee = { id: string; nome: string; ativo: boolean };
+  type Recipient = { user_id: string; nome: string | null; papel: string; funcionario_id: string | null;
+    telefone_login: string | null; push_habilitado: boolean };
+  const employeeSelect = document.getElementById('employee') as HTMLSelectElement;
+  const resetSelect = document.getElementById('reset-user') as HTMLSelectElement;
+  const recipientsEl = document.getElementById('recipients')!;
+  const createStatus = document.getElementById('create-status')!;
+  const resetStatus = document.getElementById('reset-status')!;
+  let busy = false;
+
+  async function invoke(body: object): Promise<void> {
+    const { data, error } = await supabase.functions.invoke('manage-push-recipients', { body });
+    if (error) {
+      let message = 'Não foi possível concluir a operação.';
+      if (error.context instanceof Response) {
+        const response = await error.context.clone().json().catch(() => null);
+        if (typeof response?.error === 'string') message = response.error.slice(0, 240);
+      }
+      throw new Error(message);
+    }
+    if (data?.error) throw new Error(String(data.error));
+  }
+
+  async function refresh() {
+    const [employeesResult, profilesResult] = await Promise.all([
+      supabase.from('funcionarios').select('id,nome,ativo').order('nome'),
+      supabase.from('perfis').select('user_id,nome,papel,funcionario_id,telefone_login,push_habilitado')
+        .eq('papel', 'assinante').order('nome'),
+    ]);
+    if (employeesResult.error || profilesResult.error) throw new Error('Não foi possível consultar funcionários e contas.');
+    const employees = (employeesResult.data ?? []) as Employee[];
+    const profiles = (profilesResult.data ?? []) as Recipient[];
+    const employeeById = new Map(employees.map(employee => [employee.id, employee]));
+    const linked = new Set(profiles.map(profile => profile.funcionario_id));
+    employeeSelect.replaceChildren();
+    for (const employee of employees.filter(item => item.ativo && !linked.has(item.id))) {
+      employeeSelect.add(new Option(employee.nome, employee.id));
+    }
+    resetSelect.replaceChildren();
+    recipientsEl.replaceChildren();
+    if (!profiles.length) recipientsEl.textContent = 'Nenhuma conta de destinatário criada.';
+    for (const profile of profiles) {
+      resetSelect.add(new Option(`${profile.nome ?? 'Funcionário'} (${profile.telefone_login ?? 'sem celular'})`, profile.user_id));
+      const line = document.createElement('div');
+      line.style.cssText = 'display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;flex-wrap:wrap;padding:var(--sp-2) 0';
+      const label = document.createElement('span');
+      const active = employeeById.get(profile.funcionario_id ?? '')?.ativo === true;
+      label.textContent = `${profile.nome ?? 'Funcionário'} · ${profile.telefone_login ?? 'sem celular'} · ${!active ? 'funcionário inativo' : profile.push_habilitado ? 'liberado' : 'bloqueado'}`;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-ghost btn-sm';
+      button.textContent = profile.push_habilitado ? 'Bloquear recebimento' : 'Liberar recebimento';
+      button.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        button.disabled = true;
+        try {
+          await invoke({ action: 'set-enabled', userId: profile.user_id, enabled: !profile.push_habilitado });
+          await refresh();
+        } catch (error) { recipientsEl.textContent = error instanceof Error ? error.message : 'Falha ao atualizar.'; }
+        finally { busy = false; }
+      });
+      line.append(label, button);
+      recipientsEl.append(line);
+    }
+  }
+
+  document.getElementById('create-recipient')!.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy) return;
+    const phone = normalizeBrazilMobile((document.getElementById('phone') as HTMLInputElement).value);
+    if (!phone) { createStatus.textContent = 'Informe um celular brasileiro com DDD.'; return; }
+    const password = (document.getElementById('password') as HTMLInputElement).value;
+    if (password.length < 12) { createStatus.textContent = 'Use uma senha com pelo menos 12 caracteres.'; return; }
+    busy = true;
+    createStatus.textContent = 'Criando conta…';
+    try {
+      await invoke({ action: 'create', funcionarioId: employeeSelect.value, phone, password,
+        enabled: (document.getElementById('initial-enabled') as HTMLInputElement).checked });
+      (document.getElementById('password') as HTMLInputElement).value = '';
+      createStatus.textContent = 'Conta criada. Entregue o celular e a senha à pessoa por um canal privado.';
+      await refresh();
+    } catch (error) { createStatus.textContent = error instanceof Error ? error.message : 'Falha ao criar conta.'; }
+    finally { busy = false; }
+  });
+
+  document.getElementById('reset-recipient')!.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy) return;
+    const passwordInput = document.getElementById('new-password') as HTMLInputElement;
+    if (passwordInput.value.length < 12) { resetStatus.textContent = 'Use uma senha com pelo menos 12 caracteres.'; return; }
+    if (!confirm('Redefinir a senha desta conta?')) return;
+    busy = true;
+    try {
+      await invoke({ action: 'reset-password', userId: resetSelect.value, password: passwordInput.value });
+      resetStatus.textContent = 'Senha redefinida. Entregue a nova senha por um canal privado.';
+    } catch (error) { resetStatus.textContent = error instanceof Error ? error.message : 'Falha ao redefinir senha.'; }
+    finally { passwordInput.value = ''; busy = false; }
+  });
+  refresh().catch(() => { recipientsEl.textContent = 'Não foi possível carregar as contas.'; });
+</script>

@@ -25,15 +25,19 @@ END $$;
 INSERT INTO auth.users (id, email) VALUES
   ('00000000-0000-0000-0000-0000000000a1', 'gestor@teste'),
   ('00000000-0000-0000-0000-0000000000b2', 'operador@teste'),
-  ('00000000-0000-0000-0000-0000000000c3', 'sem-perfil@teste')
+  ('00000000-0000-0000-0000-0000000000c3', 'sem-perfil@teste'),
+  ('00000000-0000-0000-0000-0000000000d4', 'assinante@teste')
 ON CONFLICT DO NOTHING;
-UPDATE public.perfis SET papel = 'gestor' WHERE user_id = '00000000-0000-0000-0000-0000000000a1';
+UPDATE public.perfis SET papel = 'gestor', push_habilitado = true WHERE user_id = '00000000-0000-0000-0000-0000000000a1';
+UPDATE public.perfis SET papel = 'operador', push_habilitado = true WHERE user_id = '00000000-0000-0000-0000-0000000000b2';
 DELETE FROM public.perfis WHERE user_id = '00000000-0000-0000-0000-0000000000c3';
 
 INSERT INTO public.funcionarios (id, nome, cargo, contato, data_nascimento) VALUES
   ('20000000-0000-0000-0000-000000000001', 'Teste Um', 'Balconista', '22 99999-0000', '1990-12-20'),
   ('20000000-0000-0000-0000-000000000002', 'Teste Dois', 'Caixa', NULL, '1988-01-02')
 ON CONFLICT DO NOTHING;
+UPDATE public.perfis SET funcionario_id = '20000000-0000-0000-0000-000000000001',
+  push_habilitado = true WHERE user_id = '00000000-0000-0000-0000-0000000000d4';
 
 INSERT INTO public.escala_turnos (id, funcionario_id, modelo_turno_id, data)
 SELECT '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', id, '2030-01-07'
@@ -49,8 +53,8 @@ VALUES ('40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-0000000
 ON CONFLICT DO NOTHING;
 
 SELECT pg_temp.ok(
-  (SELECT papel FROM public.perfis WHERE user_id = '00000000-0000-0000-0000-0000000000b2') = 'operador',
-  'conta nova recebe papel operador pelo trigger');
+  (SELECT papel FROM public.perfis WHERE user_id = '00000000-0000-0000-0000-0000000000d4') = 'assinante',
+  'conta nova recebe papel restrito pelo trigger');
 
 -- ---------- Anônimo ----------
 SET ROLE anon;
@@ -220,6 +224,62 @@ SELECT pg_temp.falha('SELECT * FROM public.push_inscricoes', 'anônimo não lê 
 SELECT pg_temp.falha('SELECT * FROM public.push_entregas', 'anônimo não lê entregas');
 RESET ROLE;
 
+-- ---------- Conta restrita 021 ----------
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d4', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.funcionarios) = 0,
+  'assinante não lê dados internos dos funcionários');
+SELECT pg_temp.ok((SELECT count(*) FROM public.publico_funcionarios) >= 2,
+  'assinante pode ver o dashboard público');
+SELECT pg_temp.falha($$INSERT INTO public.vendas_loja (mes, ano, valor_total)
+  VALUES (2, 2030, 1)$$, 'assinante não lança vendas');
+SELECT pg_temp.ok((SELECT count(*) FROM public.perfis) = 1,
+  'assinante vê somente o próprio perfil');
+SELECT pg_temp.ok((SELECT count(*) FROM public.controle_migracoes) = 0,
+  'assinante não lê metadados internos de migrations');
+SELECT pg_temp.falha('SELECT * FROM public.push_disparos_coletivos',
+  'assinante não lê reservas coletivas');
+SELECT pg_temp.falha($$SELECT public.reservar_teste_push_coletivo(
+  '00000000-0000-0000-0000-0000000000a1', 1)$$,
+  'assinante não reserva disparo coletivo');
+SELECT pg_temp.falha($$UPDATE public.perfis SET papel = 'gestor'$$,
+  'assinante não se promove a gestor');
+INSERT INTO public.push_inscricoes (id, endpoint, p256dh, auth_secret)
+VALUES ('60000000-0000-0000-0000-000000000004',
+  'https://fcm.googleapis.com/fcm/send/assinante', repeat('A',87), repeat('B',22));
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1,
+  'assinante vê somente a própria inscrição');
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (user_id, endpoint, p256dh, auth_secret)
+  VALUES ('00000000-0000-0000-0000-0000000000a1',
+    'https://fcm.googleapis.com/fcm/send/outro-assinante', repeat('A',87), repeat('B',22))$$,
+  'assinante não inscreve outro usuário');
+RESET ROLE;
+UPDATE public.perfis SET push_habilitado = false
+  WHERE user_id = '00000000-0000-0000-0000-0000000000d4';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d4', false);
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1,
+  'bloqueio preserva acesso à própria inscrição para desativar');
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (endpoint, p256dh, auth_secret)
+  VALUES ('https://fcm.googleapis.com/fcm/send/bloqueado', repeat('A',87), repeat('B',22))$$,
+  'assinante bloqueado não cria inscrição');
+DELETE FROM public.push_inscricoes WHERE id = '60000000-0000-0000-0000-000000000004';
+SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 0,
+  'assinante bloqueado ainda desativa a própria inscrição');
+RESET ROLE;
+UPDATE public.perfis SET push_habilitado = true
+  WHERE user_id = '00000000-0000-0000-0000-0000000000d4';
+UPDATE public.funcionarios SET ativo = false
+  WHERE id = '20000000-0000-0000-0000-000000000001';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d4', false);
+SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (endpoint, p256dh, auth_secret)
+  VALUES ('https://fcm.googleapis.com/fcm/send/inativo', repeat('A',87), repeat('B',22))$$,
+  'funcionário inativo não cria inscrição');
+RESET ROLE;
+UPDATE public.funcionarios SET ativo = true
+  WHERE id = '20000000-0000-0000-0000-000000000001';
+
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
 INSERT INTO public.push_inscricoes (id, endpoint, p256dh, auth_secret)
@@ -284,6 +344,7 @@ SELECT pg_temp.falha($$INSERT INTO public.push_inscricoes (endpoint, p256dh, aut
 RESET ROLE;
 INSERT INTO public.perfis (user_id, papel) VALUES
   ('00000000-0000-0000-0000-0000000000b2', 'operador');
+UPDATE public.perfis SET push_habilitado = true WHERE user_id = '00000000-0000-0000-0000-0000000000b2';
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
 SELECT pg_temp.ok((SELECT count(*) FROM public.push_inscricoes) = 1,

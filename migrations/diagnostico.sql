@@ -35,9 +35,12 @@ WITH checagens(versao, descricao, aplicada) AS (
     ('017', 'painel de ocorrências',     to_regclass('public.ocorrencias') IS NOT NULL),
     ('018', 'inscrições Web Push',       to_regclass('public.push_inscricoes') IS NOT NULL),
     ('019', 'teste coletivo Web Push',  to_regclass('public.push_disparos_coletivos') IS NOT NULL),
-    ('020', 'opt-in Web Push da equipe', EXISTS (SELECT 1 FROM pg_policies
+    ('020', 'opt-in Web Push da equipe', EXISTS (SELECT 1 FROM public.controle_migracoes
+      WHERE versao = '020')),
+    ('021', 'acesso restrito por celular', EXISTS (SELECT 1 FROM public.controle_migracoes
+      WHERE versao = '021') AND EXISTS (SELECT 1 FROM pg_policies
       WHERE schemaname = 'public' AND tablename = 'push_inscricoes'
-        AND policyname = 'push_inscricoes_proprias' AND qual LIKE '%eh_membro%'))
+        AND policyname = 'push_inscricoes_criar'))
 )
 SELECT
   versao,

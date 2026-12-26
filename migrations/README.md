@@ -26,6 +26,7 @@ sem nenhum trecho selecionado.
 | 018 | `018-web-push.sql` | Inscrições privadas e auditoria de teste Web Push |
 | 019 | `019-push-coletivo.sql` | Reserva atômica e limite de teste coletivo |
 | 020 | `020-push-opt-in-equipe.sql` | Opt-in individual de gestores e operadores, sem acesso cruzado |
+| 021 | `021-acesso-push-por-celular.sql` | Contas restritas por celular, vinculadas a funcionários, com liberação de recebimento |
 
 ## Em que versão está o meu banco?
 
@@ -46,7 +47,7 @@ ele já corresponde a todas as migrations acima aplicadas.
 
 ## Testes
 
-O CI instala o `schema.sql` num Postgres, reaplica 015, 016, 017, 018, 019 e 020 (elas precisam
+O CI instala o `schema.sql` num Postgres, reaplica 015, 016, 017, 018, 019, 020 e 021 (elas precisam
 poder rodar duas vezes sem erro) e executa `tests/sql/90-rls.sql`, que
 confere o que anônimo, operador e gestor podem ler e escrever. Para rodar
 localmente:

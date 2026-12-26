@@ -12,7 +12,8 @@ secrets da Edge Function.
    seguro. Guarde a chave privada fora do repositório e do GitHub.
 2. No Supabase, após revisão, aplique `migrations/018-web-push.sql` **depois**
    da 017, `migrations/019-push-coletivo.sql` depois da 018 e
-   `migrations/020-push-opt-in-equipe.sql` depois da 019, em ambiente de teste
+   `migrations/020-push-opt-in-equipe.sql` depois da 019 e
+   `migrations/021-acesso-push-por-celular.sql` depois da 020, em ambiente de teste
    primeiro. São aditivas e preservam as inscrições existentes.
    Não rode `schema.sql` em um banco existente.
 3. Configure os secrets da função `send-push` no Supabase:
@@ -32,13 +33,41 @@ secrets da Edge Function.
    `PUBLIC_VAPID_PUBLIC_KEY` em **Settings → Secrets and variables → Actions →
    Variables**. Ela pode ser pública. Não coloque a chave privada nas
    variáveis `PUBLIC_*` nem no GitHub.
-5. Após revisão, implante a função com `supabase functions deploy send-push`
-   no projeto de destino. A verificação JWT deve permanecer ativada.
+5. Após revisão, implante `send-push` e `manage-push-recipients` no mesmo projeto.
+   A verificação JWT deve permanecer ativada nas duas funções.
    Implante o site separadamente após configurar a variável pública.
+
+### Contas de destinatários por celular
+
+A migration 021 cria o papel `assinante` para novas contas. Esse papel não é
+`operador`: não libera vendas, entregas, folgas nem a leitura das tabelas
+internas. Gestores e operadores existentes mantêm seus papéis e a capacidade
+de ativar a própria inscrição. Novas contas que devam ser de operador precisam
+ser promovidas explicitamente por um gestor.
+
+Ative a autenticação por telefone no Supabase Auth antes de cadastrar pessoas.
+No painel de gestor, abra **Acessos Push**, escolha um funcionário ativo já
+cadastrado, informe seu celular real com DDD e uma senha inicial de pelo menos
+12 caracteres. O formulário chama `manage-push-recipients`, que confere o JWT e
+o papel de gestor antes de usar a API administrativa de Auth no backend. A
+função confirma o telefone administrativamente; não há confirmação por SMS
+nesse fluxo. Confira no projeto se a criação e o login por telefone estão
+habilitados antes de usar com pessoas reais. A senha não é salva nas tabelas
+do aplicativo e não deve ser enviada por canais públicos.
+
+A pessoa entra no site com celular e senha, vê o dashboard público e a página
+**Notificações**. Ela precisa consentir, autorizar o navegador e ativar cada
+aparelho. O gestor pode liberar ou bloquear o recebimento por conta em
+**Acessos Push**. O bloqueio impede novas inscrições e exclui dispositivos
+existentes da prévia e do envio, mas permite que a pessoa remova sua inscrição
+local. O gestor também pode redefinir a senha; como não há e-mail, a
+recuperação depende dele. Celulares são dados pessoais e ficam restritos à
+conta e ao gestor. Números telefônicos podem ser transferidos a outra pessoa;
+revise o vínculo quando um funcionário sair ou trocar de número.
 
 ## Uso e comportamento
 
-Gestores e operadores autenticados podem abrir **Notificações** em HTTPS,
+Gestores, operadores e assinantes liberados podem abrir **Notificações** em HTTPS,
 marcar o consentimento e ativar cada dispositivo que desejam incluir. Também
 podem desativar somente a própria inscrição. No iPhone, instale o site na Tela
 de Início e abra o app antes de ativar. Apenas gestores veem os botões de
@@ -55,8 +84,9 @@ são registradas como expiradas e a inscrição é removida; o histórico perman
 
 ### Teste coletivo
 
-**Público:** dispositivos que continuam inscritos e cujos donos ainda têm
-perfil de gestor ou operador. A inscrição depende da caixa de consentimento,
+**Público:** dispositivos que continuam inscritos e cujos donos têm
+perfil de gestor, operador ou assinante liberado. O assinante também deve estar
+vinculado a um funcionário ativo. A inscrição depende da caixa de consentimento,
 da permissão do navegador e de um clique em **Ativar neste dispositivo**.
 **Desativar** remove apenas a inscrição da própria conta. A migration 020
 amplia a RLS individual da 018 para operadores, sem dar acesso a inscrições
@@ -66,7 +96,7 @@ dispositivos sem suporte não entram na contagem. O número da prévia represent
 Em navegador compartilhado, uma inscrição associada a outra conta deve ser
 desativada por essa conta antes que a nova pessoa possa ativar a sua.
 
-A prévia mostra o total e a divisão entre dispositivos de gestores e operadores,
+A prévia mostra o total e a divisão entre dispositivos de gestores, operadores e assinantes,
 sem IDs, endpoints, chaves ou nomes. O gestor
 confirma a mensagem fixa antes do envio; o servidor confere novamente o total,
 o papel e a existência de cada inscrição. A mensagem não pode ser editada pelo
@@ -89,7 +119,7 @@ exibida no dispositivo.**
 
 ### Validação em aparelhos reais, após revisão e implantação autorizada
 
-É preciso um projeto Supabase configurado, migrations 018 a 020 aplicadas em
+É preciso um projeto Supabase configurado, migrations 018 a 021 aplicadas em
 ordem, a função e o site implantados, VAPID público no site e VAPID privado
 somente no backend, HTTPS, contas com perfil e navegadores compatíveis. Cada
 pessoa deve entrar e ativar voluntariamente cada aparelho. Compare a prévia
