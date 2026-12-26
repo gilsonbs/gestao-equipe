@@ -279,8 +279,8 @@ pela tela **Admin → Notificações**. Configuração e implantação estão em
 [`docs/web-push.md`](./docs/web-push.md).
 O teste coletivo é uma ação separada, com confirmação, e alcança dispositivos
 inscritos voluntariamente por gestores, operadores e destinatários liberados.
-Somente gestores podem disparar. O gestor cria contas restritas por celular em
-**Admin → Acessos Push** e controla quem pode receber; cada pessoa ativa ou
+Somente gestores podem disparar. O gestor cria contas restritas por celular no
+cadastro de **Funcionários**, ou em **Acessos Push**, e controla quem pode receber; cada pessoa ativa ou
 desativa a própria inscrição no celular.
 
 ## Exportar ShiftHub para o calendário

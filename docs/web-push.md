@@ -46,9 +46,11 @@ de ativar a própria inscrição. Novas contas que devam ser de operador precisa
 ser promovidas explicitamente por um gestor.
 
 Ative a autenticação por telefone no Supabase Auth antes de cadastrar pessoas.
-No painel de gestor, abra **Acessos Push**, escolha um funcionário ativo já
-cadastrado, informe seu celular real com DDD e uma senha inicial de pelo menos
-12 caracteres. O formulário chama `manage-push-recipients`, que confere o JWT e
+No painel de gestor, abra **Funcionários**, cadastre ou edite a pessoa e preencha
+**Celular de login** e **Senha inicial** na seção de notificações antes de salvar.
+O campo livre **Contato** continua separado e não cria acesso. Também é possível
+criar a conta em **Acessos Push** depois que o funcionário já existe. O formulário
+chama `manage-push-recipients`, que confere o JWT e
 o papel de gestor antes de usar a API administrativa de Auth no backend. A
 função confirma o telefone administrativamente; não há confirmação por SMS
 nesse fluxo. Confira no projeto se a criação e o login por telefone estão
@@ -58,7 +60,7 @@ do aplicativo e não deve ser enviada por canais públicos.
 A pessoa entra no site com celular e senha, vê o dashboard público e a página
 **Notificações**. Ela precisa consentir, autorizar o navegador e ativar cada
 aparelho. O gestor pode liberar ou bloquear o recebimento por conta em
-**Acessos Push**. O bloqueio impede novas inscrições e exclui dispositivos
+**Funcionários** ou **Acessos Push**. O bloqueio impede novas inscrições e exclui dispositivos
 existentes da prévia e do envio, mas permite que a pessoa remova sua inscrição
 local. O gestor também pode redefinir a senha; como não há e-mail, a
 recuperação depende dele. Celulares são dados pessoais e ficam restritos à
