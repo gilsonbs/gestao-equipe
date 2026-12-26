@@ -437,8 +437,18 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           enabled: accessEnabled });
         passwordInput.value = '';
       } catch (accessError) {
-        errorDiv.textContent = 'Colaborador salvo, mas o acesso não foi criado: ' +
-          (accessError instanceof Error ? accessError.message : 'erro desconhecido.');
+        const { data: confirmed } = await supabase.from('perfis')
+          .select('user_id,telefone_login,push_habilitado')
+          .eq('funcionario_id', saved.id).eq('papel', 'assinante').maybeSingle();
+        if (confirmed) {
+          linkedRecipient = confirmed;
+          passwordInput.value = '';
+          renderAccess();
+          errorDiv.textContent = 'Colaborador salvo. A conta aparece vinculada, mas a resposta da criação falhou. Confira o celular antes de entregar a senha.';
+        } else {
+          errorDiv.textContent = 'Colaborador salvo, mas o acesso não foi confirmado: ' +
+            (accessError instanceof Error ? accessError.message : 'erro desconhecido.');
+        }
         errorDiv.style.display = 'block';
         document.getElementById('modal-title')!.textContent = 'Editar Colaborador';
         load();

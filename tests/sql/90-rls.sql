@@ -242,7 +242,10 @@ SELECT pg_temp.falha('SELECT * FROM public.push_disparos_coletivos',
 SELECT pg_temp.falha($$SELECT public.reservar_teste_push_coletivo(
   '00000000-0000-0000-0000-0000000000a1', 1)$$,
   'assinante não reserva disparo coletivo');
-SELECT pg_temp.falha($$UPDATE public.perfis SET papel = 'gestor'$$,
+UPDATE public.perfis SET papel = 'gestor'
+  WHERE user_id = '00000000-0000-0000-0000-0000000000d4';
+SELECT pg_temp.ok((SELECT papel FROM public.perfis
+  WHERE user_id = '00000000-0000-0000-0000-0000000000d4') = 'assinante',
   'assinante não se promove a gestor');
 INSERT INTO public.push_inscricoes (id, endpoint, p256dh, auth_secret)
 VALUES ('60000000-0000-0000-0000-000000000004',

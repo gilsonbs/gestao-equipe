@@ -56,6 +56,11 @@ localmente:
 PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres ./tests/sql/rodar.sh
 ```
 
+O script recusa um banco remoto ou uma base de teste que já exista. A checagem
+de atualização 020 → 021 usa o schema anterior e os arquivos
+`tests/sql/80-pre-021.sql` e `tests/sql/81-post-021.sql` em um PostgreSQL
+descartável; ela confirma que papéis e inscrições existentes são preservados.
+
 ## Regras para novas migrations
 
 1. Número seguinte ao último (021…), nunca reaproveitar.

@@ -134,4 +134,5 @@ notificação apareceu. A contagem de aceites do serviço não mede visualizaç�
 Rode `npm run check`, `npm test` e `npm run build`. Os testes unitários do
 coletivo usam dados falsos em memória, sem rede. Para testar RLS, use
 `tests/sql/rodar.sh` em um PostgreSQL **local descartável**. Esse script cria
-e apaga a base `gestao_equipe_teste`; nunca aponte para produção.
+uma base de teste com nome temporário e remove somente essa base; nunca aponte
+para produção.
