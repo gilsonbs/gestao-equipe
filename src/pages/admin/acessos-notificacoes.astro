@@ -7,7 +7,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       <h2>Criar acesso para funcionário</h2>
       <p>Use o celular real da pessoa. Ela entrará com celular e senha, mas só terá acesso ao dashboard e às próprias notificações. A permissão do navegador deve ser ativada por ela no aparelho.</p>
       <form id="create-recipient">
-        <div class="form-group"><label class="form-label" for="employee">Funcionário ativo</label><select class="form-control" id="employee" required></select></div>
+        <div class="form-group"><label class="form-label" for="employee">Funcionário ativo</label><select class="form-control" id="employee" required></select><p class="form-hint" id="employee-status" role="status"></p></div>
         <div class="form-group"><label class="form-label" for="phone">Celular com DDD</label><input class="form-control" id="phone" type="tel" autocomplete="off" inputmode="tel" placeholder="(11) 99999-9999" required /></div>
         <div class="form-group"><label class="form-label" for="password">Senha inicial, pelo menos 12 caracteres</label><input class="form-control" id="password" type="password" autocomplete="new-password" minlength="12" required /></div>
         <p><label><input id="initial-enabled" type="checkbox" /> Liberar este funcionário para receber testes após ele ativar o celular.</label></p>
@@ -44,6 +44,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   type Recipient = { user_id: string; nome: string | null; papel: string; funcionario_id: string | null;
     telefone_login: string | null; push_habilitado: boolean };
   const employeeSelect = document.getElementById('employee') as HTMLSelectElement;
+  const employeeStatus = document.getElementById('employee-status')!;
+  const createButton = document.querySelector<HTMLButtonElement>('#create-recipient button[type="submit"]')!;
   const resetSelect = document.getElementById('reset-user') as HTMLSelectElement;
   const recipientsEl = document.getElementById('recipients')!;
   const createStatus = document.getElementById('create-status')!;
@@ -69,15 +71,29 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       supabase.from('perfis').select('user_id,nome,papel,funcionario_id,telefone_login,push_habilitado')
         .eq('papel', 'assinante').order('nome'),
     ]);
-    if (employeesResult.error || profilesResult.error) throw new Error('Não foi possível consultar funcionários e contas.');
+    if (employeesResult.error) throw new Error('Não foi possível consultar funcionários.');
     const employees = (employeesResult.data ?? []) as Employee[];
+    const activeEmployees = employees.filter(item => item.ativo);
+    employeeSelect.replaceChildren();
+    for (const employee of activeEmployees) employeeSelect.add(new Option(employee.nome, employee.id));
+    employeeStatus.textContent = `${activeEmployees.length} funcionário(s) ativo(s) encontrado(s).`;
+    if (profilesResult.error) {
+      createButton.disabled = true;
+      resetSelect.replaceChildren();
+      recipientsEl.textContent = profilesResult.error.code === '42703'
+        ? 'A migration 021 ainda não está aplicada. As contas de destinatários não podem ser gerenciadas.'
+        : 'Não foi possível consultar as contas de destinatários. A criação de contas está indisponível.';
+      return;
+    }
     const profiles = (profilesResult.data ?? []) as Recipient[];
     const employeeById = new Map(employees.map(employee => [employee.id, employee]));
     const linked = new Set(profiles.map(profile => profile.funcionario_id));
     employeeSelect.replaceChildren();
-    for (const employee of employees.filter(item => item.ativo && !linked.has(item.id))) {
+    for (const employee of activeEmployees.filter(item => !linked.has(item.id))) {
       employeeSelect.add(new Option(employee.nome, employee.id));
     }
+    employeeStatus.textContent = `${employeeSelect.options.length} funcionário(s) ativo(s) sem conta de destinatário.`;
+    createButton.disabled = employeeSelect.options.length === 0;
     resetSelect.replaceChildren();
     recipientsEl.replaceChildren();
     if (!profiles.length) recipientsEl.textContent = 'Nenhuma conta de destinatário criada.';
